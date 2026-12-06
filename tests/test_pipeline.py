@@ -1,0 +1,148 @@
+import json
+
+import numpy as np
+import polars as pl
+
+from g1speed import featurize, ingest, publish, train
+from tests.mock_clip import write_clip
+
+SETTINGS = {
+    "data_dir": None,
+    "work_dir": None,
+    "model_store": None,
+    "window_frames": 10,
+    "stride_frames": 5,
+    "max_gap_ms": 50,
+    "validation_sessions": ["robot2_walk_day1"],
+    "test_prefixes": ["robot3_"],
+    "model_settings": [{"learning_rate": 0.1, "max_depth": 2}, {"learning_rate": 0.3, "max_depth": 2}],
+}
+
+
+def make_settings(tmp_path):
+    settings = dict(SETTINGS)
+    settings["data_dir"] = str(tmp_path / "landing")
+    settings["work_dir"] = str(tmp_path / "work")
+    settings["model_store"] = str(tmp_path / "work" / "models" / "acc")
+    return settings
+
+
+def make_landing(tmp_path):
+    for i, name in enumerate(
+        ["robot1_walk_day1_1", "robot1_walk_day1_2", "robot2_walk_day1_1", "robot3_walk_day2_1"]
+    ):
+        write_clip(tmp_path / "landing" / name, n_frames=60, seed=i)
+
+
+def test_ingest_remembers_good_and_bad_clips(tmp_path):
+    settings = make_settings(tmp_path)
+    make_landing(tmp_path)
+    broken = write_clip(tmp_path / "landing" / "robot1_walk_day1_9", n_frames=5, seed=9)
+    np.save(broken / "joints.npy", np.zeros((4, 29, 3), dtype=np.float32))
+    good = ingest.ingest(settings)
+    assert len(good) == 4
+    assert [c.name for c in ingest.good_clips(settings)] == [
+        "robot1_walk_day1_1",
+        "robot1_walk_day1_2",
+        "robot2_walk_day1_1",
+        "robot3_walk_day2_1",
+    ]
+    assert ingest.ingest(settings) == []  # rerun: nothing new
+
+
+def test_featurize_only_does_new_clips_and_drops_gappy_windows(tmp_path):
+    settings = make_settings(tmp_path)
+    make_landing(tmp_path)
+    ingest.ingest(settings)
+    assert featurize.featurize(settings) == 4
+    assert featurize.featurize(settings) == 0
+    table = pl.read_parquet(featurize.features_dir(settings) / "robot1_walk_day1_1.parquet")
+    assert table["robot"][0] == "robot1" and table["session"][0] == "robot1_walk_day1"
+    assert table["gap_ms"].max() <= 50
+
+
+def test_featurize_drops_windows_with_a_hole(tmp_path):
+    settings = make_settings(tmp_path)
+    clip = write_clip(tmp_path / "landing" / "robot1_walk_day1_1", n_frames=30)
+    time_ns = np.load(clip / "time_ns.npy")
+    time_ns[15:] += 100_000_000  # 100 ms hole in the middle
+    np.save(clip / "time_ns.npy", time_ns)
+    table = featurize.featurize_clip(clip, settings)
+    assert table["end_frame"].to_list() == [9, 14, 24, 29]
+
+
+def test_empty_clip_gives_an_empty_table(tmp_path):
+    settings = make_settings(tmp_path)
+    clip = write_clip(tmp_path / "landing" / "robot1_walk_day1_1", n_frames=0)
+    assert featurize.featurize_clip(clip, settings).height == 0
+
+
+def test_training_writes_a_candidate_with_all_files(tmp_path):
+    settings = make_settings(tmp_path)
+    make_landing(tmp_path)
+    ingest.ingest(settings)
+    featurize.featurize(settings)
+    folder = train.train_main(settings)
+    metrics = json.loads((folder / "metrics.json").read_text())
+    assert (folder / "model_full.joblib").exists() and (folder / "model_imu.joblib").exists()
+    assert len(metrics["mae_full"]) == 3 and len(metrics["tried"]) == 2
+    assert all(not c.startswith("robot3_") for c in metrics["train_clips"])  # test robot kept out
+    assert metrics["validation_windows"] > 0
+    stats = json.loads((folder / "stats.json").read_text())
+    assert len(stats["acc_x_mean"]) == train.PSI_BINS + 1
+    assert publish.candidate_dir(settings) == folder
+
+
+def test_split_keeps_test_robot_out_and_validation_apart():
+    table = pl.DataFrame(
+        {
+            "clip": ["robot1_a", "robot2_b", "robot3_c"],
+            "session": ["robot1_walk_day1", "robot2_walk_day1", "robot3_walk_day2"],
+        }
+    )
+    tr, val = train.split_train_validation(table, SETTINGS)
+    assert tr["clip"].to_list() == ["robot1_a"] and val["clip"].to_list() == ["robot2_b"]
+
+
+def test_mae_and_baseline_are_plain_means():
+    y, pred = np.array([[0.0, 0.0, 0.0], [2.0, 4.0, 6.0]]), np.zeros((2, 3))
+    assert train.mae_per_axis(y, pred) == [1.0, 2.0, 3.0]
+    table = pl.DataFrame({"vel_x": [0.0, 2.0], "vel_y": [0.0, 4.0], "vel_z": [0.0, 6.0]})
+    assert train.baseline_mae(table, table) == [1.0, 2.0, 3.0]
+
+
+def fake_candidate(folder, version, mae_full, mae_baseline):
+    folder.mkdir(parents=True)
+    (folder / "metrics.json").write_text(
+        json.dumps({"version": version, "mae_full": mae_full, "mae_baseline": mae_baseline})
+    )
+    (folder / "model_full.joblib").write_text("x")
+    return folder
+
+
+def test_publish_gate_needs_better_than_baseline_and_live_model(tmp_path):
+    store = tmp_path / "store"
+    worse_than_baseline = fake_candidate(tmp_path / "c1", "v1", [0.5, 0.5, 0.5], [0.2, 0.2, 0.2])
+    assert publish.publish(worse_than_baseline, store) is False
+    first = fake_candidate(tmp_path / "c2", "v2", [0.1, 0.1, 0.1], [0.2, 0.2, 0.2])
+    assert publish.publish(first, store) is True
+    assert publish.current_version(store) == "v2"
+    not_better = fake_candidate(tmp_path / "c3", "v3", [0.1, 0.1, 0.1], [0.2, 0.2, 0.2])
+    assert publish.publish(not_better, store) is False
+    better = fake_candidate(tmp_path / "c4", "v4", [0.05, 0.05, 0.05], [0.2, 0.2, 0.2])
+    assert publish.publish(better, store) is True
+    assert publish.current_version(store) == "v4"
+    assert (store / "v2").exists() and (store / "v4" / "model_full.joblib").exists()
+
+
+def test_promote_copies_the_live_model_to_the_other_store(tmp_path):
+    acc, prod = tmp_path / "acc", tmp_path / "prod"
+    publish.publish(fake_candidate(tmp_path / "c", "v9", [0.1, 0.1, 0.1], [0.2, 0.2, 0.2]), acc)
+    assert publish.promote(acc, prod) == "v9"
+    assert publish.current_version(prod) == "v9"
+    assert publish.promote(acc, prod) == "v9"  # again: nothing breaks, nothing copied twice
+
+
+def test_empty_store_has_no_current_model(tmp_path):
+    assert publish.current_version(tmp_path) is None
+    assert publish.current_dir(tmp_path) is None

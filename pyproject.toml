@@ -1,0 +1,16 @@
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["src"]
+
+[tool.coverage.report]
+show_missing = true
+
+[tool.ruff]
+line-length = 110
+
+[tool.isort]
+profile = "black"
+line_length = 110

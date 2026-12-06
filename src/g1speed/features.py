@@ -1,0 +1,86 @@
+# this file turns raw sensor frames into one row of features per 1-second window
+# the training pipeline and the api both call this, so they compute exactly the same features
+import numpy as np
+import polars as pl
+
+IMU_COLS = ["acc_x", "acc_y", "acc_z", "gyro_x", "gyro_y", "gyro_z"]
+VEL_COLS = ["vel_x", "vel_y", "vel_z"]
+N_JOINTS = 29
+
+
+def frames_table(imu, joints=None, velocity=None, time_ns=None):
+    # one row per sensor frame, one column per signal
+    columns = {"frame": np.arange(len(imu))}
+    for i, name in enumerate(IMU_COLS):
+        columns[name] = imu[:, i]
+    if joints is not None:
+        for j in range(N_JOINTS):
+            columns[f"q_{j}"] = joints[:, j, 0]
+            columns[f"dq_{j}"] = joints[:, j, 1]
+            columns[f"tau_{j}"] = joints[:, j, 2]
+    if velocity is not None:
+        for i, name in enumerate(VEL_COLS):
+            columns[name] = velocity[:, i]
+    if time_ns is not None:
+        # time step to the next frame, to spot holes in the recording (last frame gets 0)
+        columns["dt_ms"] = np.diff(time_ns, append=time_ns[-1:]) / 1e6
+    return pl.DataFrame(columns)
+
+
+def feature_names(with_joints=True):
+    names = []
+    for col in IMU_COLS:
+        names += [f"{col}_mean", f"{col}_std", f"{col}_min", f"{col}_max"]
+    if with_joints:
+        for j in range(N_JOINTS):
+            names += [f"q_{j}_mean", f"dq_{j}_absmean", f"dq_{j}_std", f"tau_{j}_std"]
+    return names
+
+
+def window_aggregations(frames):
+    aggs = []
+    for col in IMU_COLS:
+        c = pl.col(col)
+        aggs += [
+            c.mean().alias(f"{col}_mean"),
+            c.std().alias(f"{col}_std"),
+            c.min().alias(f"{col}_min"),
+            c.max().alias(f"{col}_max"),
+        ]
+    if "q_0" in frames.columns:
+        for j in range(N_JOINTS):
+            aggs += [
+                pl.col(f"q_{j}").mean().alias(f"q_{j}_mean"),
+                pl.col(f"dq_{j}").abs().mean().alias(f"dq_{j}_absmean"),
+                pl.col(f"dq_{j}").std().alias(f"dq_{j}_std"),
+                pl.col(f"tau_{j}").std().alias(f"tau_{j}_std"),
+            ]
+    if "vel_x" in frames.columns:
+        # the target: average speed in the window
+        aggs += [pl.col(col).mean().alias(col) for col in VEL_COLS]
+    if "dt_ms" in frames.columns:
+        # biggest hole between two frames of the window (the step after the last frame is outside)
+        inside = pl.col("frame") < pl.col("frame").max()
+        aggs.append(pl.col("dt_ms").filter(inside).max().alias("gap_ms"))
+    aggs += [pl.len().alias("n_frames"), pl.col("frame").max().alias("end_frame")]
+    return aggs
+
+
+def window_features(frames, window_frames, stride_frames):
+    # windows overlap, so a frame belongs to window_frames / stride_frames windows.
+    # we give each frame a copy per window and let polars group them (runs on all cores)
+    copies = window_frames // stride_frames
+    stacked = pl.concat(
+        [frames.with_columns(window=pl.col("frame") // stride_frames - k) for k in range(copies)]
+    )
+    stacked = stacked.filter(pl.col("window") >= 0)
+    table = stacked.group_by("window").agg(window_aggregations(frames)).sort("window")
+    # the last windows at the end of a clip are not full, drop them
+    table = table.filter(pl.col("n_frames") == window_frames)
+    return table.drop("n_frames")
+
+
+def single_window_features(imu, joints=None):
+    # for the api: the request holds exactly one window
+    frames = frames_table(imu, joints)
+    return window_features(frames, len(imu), len(imu))

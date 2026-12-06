@@ -1,0 +1,18 @@
+# test = the docker compose integration tests. tiny fake recordings, short windows, fast
+env: test
+data_dir: /work/landing
+raw_dir: /work/raw
+work_dir: /work
+model_store: /work/models
+
+window_frames: 20
+stride_frames: 10
+max_gap_ms: 50
+
+validation_sessions: ["robot2_"]
+test_prefixes: ["robot3_"]
+
+model_settings:
+  - {learning_rate: 0.1, max_depth: 3}
+
+api_port: 8000
