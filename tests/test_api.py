@@ -1,0 +1,108 @@
+import json
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+import pytest
+from fastapi.testclient import TestClient
+
+from g1speed import api, batch_score, featurize, ingest, publish, train
+from tests.mock_clip import fake_arrays, write_clip
+from tests.test_pipeline import make_landing, make_settings
+
+
+@pytest.fixture
+def served(tmp_path):
+    # a real tiny model in a model store, then the api on top of it
+    settings = make_settings(tmp_path)
+    settings["env"] = "test"
+    make_landing(tmp_path)
+    ingest.ingest(settings)
+    featurize.featurize(settings)
+    publish.publish(train.train_main(settings), settings["model_store"])
+    return settings, TestClient(api.create_app(settings))
+
+
+def request_body(with_joints=True, lidar=None):
+    imu, _, joints, _ = fake_arrays(10, seed=3)
+    return {
+        "robot_id": "robot9",
+        "imu": imu.tolist(),
+        "joints": joints.tolist() if with_joints else None,
+        "lidar_speed": lidar,
+    }
+
+
+def test_health_tells_the_model_version(served):
+    settings, client = served
+    answer = client.get("/health").json()
+    assert answer["status"] == "ok"
+    assert answer["model_version"] == publish.current_version(settings["model_store"])
+    assert answer["env"] == "test"
+
+
+def test_predict_answers_three_speeds_with_the_full_model(served):
+    settings, client = served
+    answer = client.post("/predict", json=request_body()).json()
+    assert len(answer["speed"]) == 3 and answer["model"] == "full"
+
+
+def test_missing_joints_use_the_backup_model_and_are_counted(served):
+    settings, client = served
+    before = api.MISSING_JOINTS._value.get()
+    answer = client.post("/predict", json=request_body(with_joints=False)).json()
+    assert answer["model"] == "imu"
+    assert api.MISSING_JOINTS._value.get() == before + 1
+
+
+def test_lidar_speed_gives_a_live_error_and_a_request_log_line(served):
+    settings, client = served
+    client.post("/predict", json=request_body(lidar=[0.0, 0.0, 0.0]))
+    log_files = list((Path(settings["work_dir"]) / "requests").glob("*.jsonl"))
+    assert len(log_files) == 1
+    record = json.loads(log_files[0].read_text().splitlines()[-1])
+    assert record["robot"] == "robot9" and record["live_error"] is not None
+    assert len(record["features"]) == 140
+
+
+def test_resting_robot_sets_the_speed_at_rest_gauge(served):
+    settings, client = served
+    body = request_body()
+    body["imu"] = np.tile([0, 0, 9.81, 0, 0, 0], (10, 1)).tolist()
+    client.post("/predict", json=body)
+    assert api.SPEED_AT_REST.labels(robot="robot9")._value.get() >= 0
+
+
+def test_bad_request_is_rejected_and_counted(served):
+    settings, client = served
+    before = api.RESPONSES.labels(status="422")._value.get()
+    assert client.post("/predict", json={"robot_id": "x"}).status_code == 422
+    assert api.RESPONSES.labels(status="422")._value.get() == before + 1
+
+
+def test_metrics_endpoint_exposes_the_counters(served):
+    settings, client = served
+    client.post("/predict", json=request_body())
+    text = client.get("/metrics").text
+    assert "speed_requests_total" in text and "speed_model_info" in text
+
+
+def test_batch_score_writes_one_file_per_clip_with_predictions(served, tmp_path):
+    settings, client = served
+    assert batch_score.batch_score(settings) == 4
+    assert batch_score.batch_score(settings) == 0
+    table = pl.read_parquet(batch_score.scores_dir(settings) / "robot3_walk_day2_1.parquet")
+    assert "pred_vel_x" in table.columns and "vel_x" in table.columns and table.height > 0
+
+
+def test_create_app_uses_the_environment_settings(served, monkeypatch, tmp_path):
+    settings, client = served
+    monkeypatch.setattr(api, "load_settings", lambda: settings)
+    assert api.create_app().title == "humanoid speed api"
+
+
+def test_empty_clip_scores_nothing(served, tmp_path):
+    settings, client = served
+    model = api.load_model(settings["model_store"])
+    clip = write_clip(tmp_path / "landing" / "robot1_walk_day1_0", n_frames=0)
+    assert batch_score.score_clip(model, clip, settings).height == 0

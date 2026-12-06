@@ -1,0 +1,126 @@
+# this file is the http api: it takes one second of sensor data and answers with the robot speed
+# start it with: uvicorn g1speed.api:create_app --factory
+import json
+import logging
+import socket
+import time
+from datetime import datetime
+from pathlib import Path
+
+import joblib
+import numpy as np
+from fastapi import FastAPI, Response
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
+from pydantic import BaseModel
+
+from g1speed import checks, features, publish
+from g1speed.settings import load_settings
+
+log = logging.getLogger(__name__)
+
+REQUESTS = Counter("speed_requests_total", "answered predict requests", ["model"])
+RESPONSES = Counter("http_responses_total", "responses by status code", ["status"])
+LATENCY = Histogram("speed_request_seconds", "time to answer a predict request")
+MISSING_JOINTS = Counter("speed_requests_missing_joints_total", "requests without joint data")
+PREDICTED_FORWARD = Histogram(
+    "speed_predicted_forward_mps", "predicted forward speed", buckets=[-0.5, -0.2, 0, 0.2, 0.5, 1, 1.5, 2, 3]
+)
+INPUT_ACC_STD = Histogram(
+    "speed_input_acc_std", "spread of the acceleration in the window", buckets=[0.5, 1, 2, 4, 8, 16]
+)
+LIVE_ERROR = Histogram(
+    "speed_live_error_mps", "error against the robot's own lidar speed", buckets=[0.05, 0.1, 0.2, 0.4, 0.8]
+)
+SPEED_AT_REST = Gauge("speed_at_rest_mps", "predicted speed while the robot stands still", ["robot"])
+MODEL_INFO = Gauge("speed_model_info", "the live model", ["version", "env"])
+
+
+class SpeedRequest(BaseModel):
+    robot_id: str
+    imu: list[list[float]]  # one row per frame: acc x y z, gyro x y z
+    joints: list[list[list[float]]] | None = None  # one row per frame: 29 joints x (angle, speed, torque)
+    lidar_speed: list[float] | None = None  # the robot's own estimate, when it has one
+
+
+def load_model(store):
+    # loaded once at start. a new model comes with a rolling update of the pods, not with a reload
+    folder = publish.current_dir(store)
+    return {
+        "version": folder.name,
+        "full": joblib.load(folder / "model_full.joblib"),
+        "imu": joblib.load(folder / "model_imu.joblib"),
+        "features": json.loads((folder / "features.json").read_text()),
+    }
+
+
+def predict_speed(model, imu, joints):
+    # the backup model only needs the imu, used when the joint sensors are broken
+    which = "imu" if joints is None else "full"
+    row = features.single_window_features(imu, joints)
+    x = row.select(model["features"][which]).to_numpy()
+    return [float(m.predict(x)[0]) for m in model[which]], which, row
+
+
+def log_request(log_dir, record):
+    # one json line per request, the monitoring job reads these later for the drift check
+    log_dir.mkdir(parents=True, exist_ok=True)
+    name = f"{socket.gethostname()}_{datetime.now().strftime('%Y%m%d_%H')}.jsonl"
+    with open(log_dir / name, "a") as f:
+        f.write(json.dumps(record) + "\n")
+
+
+def create_app(settings=None):
+    settings = settings or load_settings()
+    app = FastAPI(title="humanoid speed api")
+    model = load_model(settings["model_store"])
+    log_dir = Path(settings["work_dir"]) / "requests"
+    MODEL_INFO.labels(version=model["version"], env=settings["env"]).set(1)
+    log.info("loaded model %s for env %s", model["version"], settings["env"])
+
+    @app.middleware("http")
+    async def count_responses(request, call_next):
+        response = await call_next(request)
+        RESPONSES.labels(status=str(response.status_code)).inc()
+        return response
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok", "model_version": model["version"], "env": settings["env"]}
+
+    @app.get("/metrics")
+    def metrics():
+        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+    @app.post("/predict")
+    def predict(request: SpeedRequest):
+        start = time.perf_counter()
+        imu = np.array(request.imu, dtype=np.float32)
+        joints = None if request.joints is None else np.array(request.joints, dtype=np.float32)
+        speed, which, row = predict_speed(model, imu, joints)
+        REQUESTS.labels(model=which).inc()
+        if joints is None:
+            MISSING_JOINTS.inc()
+        PREDICTED_FORWARD.observe(speed[0])
+        INPUT_ACC_STD.observe(float(np.linalg.norm(imu[:, 0:3], axis=1).std()))
+        if checks.is_static(imu):
+            SPEED_AT_REST.labels(robot=request.robot_id).set(float(np.linalg.norm(speed)))
+        live_error = None
+        if request.lidar_speed is not None:
+            live_error = float(np.linalg.norm(np.array(speed) - np.array(request.lidar_speed)))
+            LIVE_ERROR.observe(live_error)
+        log_request(
+            log_dir,
+            {
+                "time": datetime.now().isoformat(timespec="seconds"),
+                "robot": request.robot_id,
+                "model": which,
+                "speed": speed,
+                "live_error": live_error,
+                "features": row.select(model["features"][which]).row(0, named=True),
+            },
+        )
+        LATENCY.observe(time.perf_counter() - start)
+        log.info("robot %s model %s speed %s", request.robot_id, which, np.round(speed, 3))
+        return {"speed": speed, "model": which, "model_version": model["version"]}
+
+    return app

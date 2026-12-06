@@ -1,0 +1,60 @@
+# this script plays one robot talking to the api: it sends the recording window by window
+# usage: python scripts/replay.py <clip folder> <api url> [requests per second] [--no-joints]
+# if a pod dies in the middle of a request the client simply tries again a few times
+import sys
+import time
+from pathlib import Path
+
+import httpx
+import numpy as np
+
+from g1speed import data
+from g1speed.settings import load_settings
+
+RETRIES = 5
+TIMEOUT_S = 2.0
+
+
+def send_with_retry(client, url, body):
+    for attempt in range(RETRIES):
+        try:
+            return client.post(url + "/predict", json=body, timeout=TIMEOUT_S)
+        except httpx.HTTPError as error:
+            # the api is behind kubernetes, a killed pod shows up as a broken connection here
+            print(f"attempt {attempt + 1} failed ({type(error).__name__}), trying again")
+            time.sleep(0.2 * (attempt + 1))
+    return None
+
+
+def windows(clip, window_frames, stride_frames):
+    for end in range(window_frames, len(clip["time_ns"]) + 1, stride_frames):
+        yield end - window_frames, end
+
+
+def replay(clip_dir, url, per_second=2.0, with_joints=True, settings=None):
+    settings = settings or load_settings()
+    clip = data.load_clip(clip_dir)
+    robot_id = Path(clip_dir).name.split("_")[0]  # the folder name starts with the robot number
+    errors = []
+    with httpx.Client() as client:
+        for start, end in windows(clip, settings["window_frames"], settings["stride_frames"]):
+            body = {
+                "robot_id": robot_id,
+                "imu": clip["imu"][start:end].tolist(),
+                "joints": clip["joints"][start:end].tolist() if with_joints else None,
+                "lidar_speed": clip["velocity"][start:end].mean(axis=0).tolist(),
+            }
+            response = send_with_retry(client, url, body)
+            if response is not None and response.status_code == 200:
+                speed = np.array(response.json()["speed"])
+                errors.append(float(np.linalg.norm(speed - np.array(body["lidar_speed"]))))
+                print(f"frames {start:6d}-{end:6d} speed {np.round(speed, 2)} error {errors[-1]:.3f}")
+            else:
+                print(f"frames {start:6d}-{end:6d} no answer")
+            time.sleep(1 / per_second)
+    return errors
+
+
+if __name__ == "__main__":
+    rate = float(sys.argv[3]) if len(sys.argv) > 3 and not sys.argv[3].startswith("--") else 2.0
+    replay(sys.argv[1], sys.argv[2], rate, with_joints="--no-joints" not in sys.argv)
