@@ -154,6 +154,12 @@ How much labelled data the model needs (`experiments/learning_curve.py`, trainin
 name order, forward error on the validation session): 1.8 min of data 0.29 m/s, 10 min 0.067,
 19 min 0.045, 59 min 0.040.
 
+Which sensors matter (`experiments/sensor_groups.py`, validation session, forward error in m/s):
+pelvis IMU only 0.053, IMU + legs 0.046, IMU + legs + waist 0.041, everything 0.040, but IMU +
+arms 0.080. The legs carry the speed information; the arms alone only add noise. The dataset does
+not name the joints, the usual G1 order (legs 0-11, waist 12-14, arms 15-28) was checked on a
+walking recording: the leg joints move 2.3 times faster than the arm joints there.
+
 The final test (`experiments/new_robot.py`, run once, trained on all 28 development recordings),
 error of the whole speed vector in m/s (AVE, the paper's metric):
 
