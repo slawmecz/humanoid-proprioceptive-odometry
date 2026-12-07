@@ -1,0 +1,34 @@
+{
+ "paper airio": {
+  "newrobot": 0.08816514164209366,
+  "test": 0.0959053635597229
+ },
+ "paper airio_full": {
+  "newrobot": 0.08269480615854263,
+  "test": 0.08649260550737381
+ },
+ "paper airio_proprio": {
+  "newrobot": 0.08718370646238327,
+  "test": 0.09526876360177994
+ },
+ "paper ssio": {
+  "newrobot": 0.22648673256238303,
+  "test": 0.16694946587085724
+ },
+ "paper ssio_pgd": {
+  "newrobot": 0.2047238846619924,
+  "test": 0.15487059950828552
+ },
+ "paper ssio_proprio": {
+  "newrobot": 0.204527015487353,
+  "test": 0.1605028361082077
+ },
+ "ours imu + joints": {
+  "test": 0.19544551021626705,
+  "newrobot": 0.21828138853568024
+ },
+ "ours imu only": {
+  "test": 0.2478608609514951,
+  "newrobot": 0.2897405813681353
+ }
+}

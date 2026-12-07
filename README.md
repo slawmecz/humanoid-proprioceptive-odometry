@@ -170,9 +170,26 @@ error of the whole speed vector in m/s (AVE, the paper's metric):
 
 On a robot it has never seen the model is about 2.3 times worse than on a familiar robot, but
 still almost 4 times better than the baseline, and the joints matter more there. Robot 11083 only
-walks, so "new robot" and "walking only" are mixed in this number. The paper reports 0.096 for its
-supervised network on the same clip, but that is not comparable: here the target is the average
-speed over a 1-second window and the evaluation is per window.
+walks, so "new robot" and "walking only" are mixed in this number.
+
+Next to the paper's networks (`experiments/compare_ssio.py`): I ran the paper's published
+checkpoints with the paper's own evaluation code on the same recordings (`experiments/SSIO_EVAL.md`,
+about 10 s per run on a CPU) and scored this model with the paper's metric, the error of the
+velocity vector per sample:
+
+| model (AVE per sample, m/s)                             | paper's test clip | robot 11083 |
+|---------------------------------------------------------|-------------------|-------------|
+| paper, supervised network (AirIO)                       | 0.086             | 0.083       |
+| paper, supervised network + joints                      | 0.095             | 0.087       |
+| paper, self-supervised (SSIO with PGD)                  | 0.155             | 0.205       |
+| this project, gradient boosting, IMU + joints           | 0.195             | 0.218       |
+| this project, IMU only                                  | 0.248             | 0.290       |
+
+Per sample the cheap model is about twice the error of the paper's supervised networks and on par
+with its label-free ones. Two things to keep in mind: this model predicts the average speed of a
+1-second window, so against the instantaneous speed it pays for the up-and-down inside every step
+(0.061 per window becomes 0.195 per sample); and the three recordings of robot 11083 are part of
+the paper's training split, so that column is unseen only for this project's model.
 
 ## Design choices
 

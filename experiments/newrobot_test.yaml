@@ -1,0 +1,27 @@
+# the paper's humanoid test config, with the three recordings of robot 11083 instead of their test clip
+# (same window, debias and gravity settings as Config/dataset/HumanoidOdom_Test.yaml)
+_outer: &outer
+  _target_: Sequence.SlidingWindow.SlidingWindow
+  config:
+    window_size : ${train.window}
+    step_size   : ${train.window}
+
+_inner: &inner
+  _target_: Sequence.HumanoidOdom.HumanoidOdom
+
+_inner_config: &inner_config
+  data_root  : ${host_env:DATA_ROOT}/humanoid_g1
+  device     : ${meta.device}
+  dtype      : ${meta.dtype}
+  part       : pelvis
+  debias     : true
+  calibrater :
+    kind     : imu
+  acc_sigma  : 0.01
+  gyro_sigma : 0.01
+  gravity    : ${train.gravity}
+
+sequences:
+  - {<<: *outer, seq: {<<: *inner, config: {<<: *inner_config, seq_name: "11083_walking_20260612_183949"}}}
+  - {<<: *outer, seq: {<<: *inner, config: {<<: *inner_config, seq_name: "11083_walking_20260612_184302"}}}
+  - {<<: *outer, seq: {<<: *inner, config: {<<: *inner_config, seq_name: "11083_walking_20260612_184444"}}}
