@@ -31,8 +31,8 @@ function project(p, center) {
   const x = p[0] - center[0], y = p[1] - center[1], z = p[2] - center[2];
   const rx = x * Math.cos(yaw) - y * Math.sin(yaw), ry = x * Math.sin(yaw) + y * Math.cos(yaw);
   const rz = z * Math.cos(pitch) - ry * Math.sin(pitch);
-  const scale = 170;
-  return [robot.width / 2 + rx * scale, robot.height * 0.72 - rz * scale];
+  const scale = 200;
+  return [robot.width / 2 + rx * scale, robot.height * 0.58 - rz * scale];
 }
 
 function drawRobot(frame) {
@@ -60,7 +60,8 @@ function drawChart(t) {
   cc.clearRect(0, 0, w, h);
   cc.fillStyle = "#888"; cc.font = "12px sans-serif";
   cc.fillText("forward speed, m/s: model (blue) and LiDAR (grey)", pad, 14);
-  const x = tt => pad + (tt / maxT) * (w - 2 * pad), y = v => h - pad - (v / 1.6) * (h - 2 * pad);
+  const x = tt => pad + (tt / maxT) * (w - 2 * pad), y = v => h - pad - ((v + 0.5) / 2.1) * (h - 2 * pad);
+  cc.strokeStyle = "#ddd"; cc.lineWidth = 1; cc.beginPath(); cc.moveTo(pad, y(0)); cc.lineTo(w - pad, y(0)); cc.stroke();
   for (const [key, color, width] of [["true", "#999", 3], ["pred", "#1565c0", 1.5]]) {
     cc.strokeStyle = color; cc.lineWidth = width; cc.beginPath();
     data.windows.forEach((wv, i) => i === 0 ? cc.moveTo(x(wv.t), y(wv[key][0])) : cc.lineTo(x(wv.t), y(wv[key][0])));
