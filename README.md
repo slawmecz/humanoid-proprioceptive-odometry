@@ -154,8 +154,19 @@ How much labelled data the model needs (`experiments/learning_curve.py`, trainin
 name order, forward error on the validation session): 1.8 min of data 0.29 m/s, 10 min 0.067,
 19 min 0.045, 59 min 0.040.
 
-The test on the unseen robot (`experiments/new_robot.py`) is run once at the end and reported in
-`experiments/results/`.
+The final test (`experiments/new_robot.py`, run once, trained on all 28 development recordings),
+error of the whole speed vector in m/s (AVE, the paper's metric):
+
+| test set                                  | baseline | IMU only | IMU + joints |
+|-------------------------------------------|----------|----------|--------------|
+| robot 11083, never seen (3 walking clips) | 0.542    | 0.230    | 0.143        |
+| the paper's test clip (robot 10871)       | 0.429    | 0.134    | 0.061        |
+
+On a robot it has never seen the model is about 2.3 times worse than on a familiar robot, but
+still almost 4 times better than the baseline, and the joints matter more there. Robot 11083 only
+walks, so "new robot" and "walking only" are mixed in this number. The paper reports 0.096 for its
+supervised network on the same clip, but that is not comparable: here the target is the average
+speed over a 1-second window and the evaluation is per window.
 
 ## Design choices
 
