@@ -208,6 +208,13 @@ with its label-free ones. Two things to keep in mind: this model predicts the av
 (0.061 per window becomes 0.195 per sample); and the three recordings of robot 11083 are part of
 the paper's training split, so that column is unseen only for this project's model.
 
+Could another window design close that gap? `experiments/target_variants.py` tries it, scored
+per sample in cross-validation: the pipeline's design 0.235, the speed at the last frame as target
+instead of the window average 0.259, with extra features over the last quarter second 0.262,
+0.5-second windows every 0.1 s 0.236, the same with the extra features 0.228. Nothing wins clearly,
+so the pipeline keeps its simple design. Window statistics plus a tree model are the limit here; a
+per-sample estimate needs a model that reads the whole sequence, which is what the paper's network does.
+
 ## Design choices
 
 - Polars, not Spark: the data fits on one machine; Polars uses all cores without a JVM.
