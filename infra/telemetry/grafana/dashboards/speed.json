@@ -23,7 +23,7 @@
      "fieldConfig": {"defaults": {"unit": "s", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 0.2}]}, "custom": {"thresholdsStyle": {"mode": "line"}}}}},
     {"type": "stat", "title": "server error rate (5 min)", "gridPos": {"x": 0, "y": 7, "w": 4, "h": 5},
      "datasource": {"type": "prometheus", "uid": "prometheus"},
-     "targets": [{"refId": "A", "expr": "sum(rate(http_responses_total{namespace=\"prod\", status=~\"5..\"}[5m])) / sum(rate(http_responses_total{namespace=\"prod\"}[5m]))"}],
+     "targets": [{"refId": "A", "expr": "(sum(rate(http_responses_total{namespace=\"prod\", status=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_responses_total{namespace=\"prod\"}[5m]))"}],
      "fieldConfig": {"defaults": {"unit": "percentunit", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 0.05}]}}}},
     {"type": "timeseries", "title": "responses by status code", "gridPos": {"x": 4, "y": 7, "w": 10, "h": 5},
      "datasource": {"type": "prometheus", "uid": "prometheus"},
