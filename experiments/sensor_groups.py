@@ -16,7 +16,11 @@ WALKING_CLIP = "10708_navigation_20260527_193508"  # a development clip, the rob
 
 
 def joint_columns(joints):
-    return [f"{p}_{j}_{s}" for j in joints for p, s in [("q", "mean"), ("dq", "absmean"), ("dq", "std"), ("tau", "std")]]
+    return [
+        f"{p}_{j}_{s}"
+        for j in joints
+        for p, s in [("q", "mean"), ("dq", "absmean"), ("dq", "std"), ("tau", "std")]
+    ]
 
 
 def check_joint_order(settings):

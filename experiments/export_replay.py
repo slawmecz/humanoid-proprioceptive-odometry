@@ -22,9 +22,11 @@ def main():
     pose = pose - pose[0, 0]  # start with the pelvis at the origin
     scores = batch_score.score_clip(model_store.load_model("work/models/prod"), clip_dir, settings)
     windows = [
-        {"t": round(row["end_frame"] / 200, 2),
-         "pred": [round(row[f"pred_vel_{a}"], 3) for a in "xyz"],
-         "true": [round(row[f"vel_{a}"], 3) for a in "xyz"]}
+        {
+            "t": round(row["end_frame"] / 200, 2),
+            "pred": [round(row[f"pred_vel_{a}"], 3) for a in "xyz"],
+            "true": [round(row[f"vel_{a}"], 3) for a in "xyz"],
+        }
         for row in scores.iter_rows(named=True)
     ]
     out = {
@@ -36,7 +38,16 @@ def main():
     }
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(out, separators=(",", ":")))
-    print("wrote", OUT, OUT.stat().st_size // 1024, "KB,", len(out["frames"]), "frames,", len(windows), "windows")
+    print(
+        "wrote",
+        OUT,
+        OUT.stat().st_size // 1024,
+        "KB,",
+        len(out["frames"]),
+        "frames,",
+        len(windows),
+        "windows",
+    )
 
 
 if __name__ == "__main__":
