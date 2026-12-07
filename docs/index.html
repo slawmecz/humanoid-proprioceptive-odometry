@@ -62,13 +62,18 @@
     forward, sideways and up comes out. When the joint data is missing, a backup model answers from the IMU alone.</p>
 
   <h2>Results</h2>
-  <p>Mean absolute error in m/s on recordings kept apart from training (whole sessions, never random windows).</p>
+  <p>Mean absolute error in m/s, leave-one-session-out cross-validation over the 7 development sessions
+    (whole sessions held out, never random windows; a session is one robot, one motion type, one day).</p>
   <table>
-    <tr><th>validation session (familiar robot)</th><th class="num">forward</th><th class="num">sideways</th><th class="num">up</th></tr>
-    <tr><td>baseline: always the average speed</td><td class="num">0.168</td><td class="num">0.035</td><td class="num">0.025</td></tr>
-    <tr><td>IMU only (backup model)</td><td class="num">0.053</td><td class="num">0.027</td><td class="num">0.024</td></tr>
-    <tr><td>IMU + joints</td><td class="num">0.040</td><td class="num">0.026</td><td class="num">0.020</td></tr>
+    <tr><th>cross-validation, mean over 7 held-out sessions</th><th class="num">forward</th><th class="num">sideways</th><th class="num">up</th></tr>
+    <tr><td>baseline: always the average speed</td><td class="num">0.263</td><td class="num">0.051</td><td class="num">0.032</td></tr>
+    <tr><td>linear model (ridge) on the same features</td><td class="num">0.210</td><td class="num">0.096</td><td class="num">0.042</td></tr>
+    <tr><td>IMU only (backup model)</td><td class="num">0.197</td><td class="num">0.053</td><td class="num">0.037</td></tr>
+    <tr><td>IMU + joints</td><td class="num">0.143</td><td class="num">0.053</td><td class="num">0.035</td></tr>
   </table>
+  <p class="note">Per held-out session the forward error ranges from 0.040 (familiar general motions) to 0.368 (dance,
+    a motion type the model never saw): within familiar motions the model is good, a new motion type costs a factor
+    of three or more.</p>
   <table>
     <tr><th>final test, error of the speed vector (m/s)</th><th class="num">baseline</th><th class="num">IMU only</th><th class="num">IMU + joints</th></tr>
     <tr><td>robot 11083, never seen in training (3 walking recordings)</td><td class="num">0.542</td><td class="num">0.230</td><td class="num">0.143</td></tr>
@@ -82,10 +87,11 @@
     higher than on a familiar robot, but still almost four times better than the baseline. The joints matter
     more there: without them the error nearly doubles. (Robot 11083 only walks, so "new robot" and "walking
     only" are mixed in this number.)</p>
-  <p><strong>The legs carry the speed information.</strong> Pelvis IMU alone 0.053 m/s, plus the legs 0.046,
-    plus legs and waist 0.041, everything 0.040. Adding only the arms makes it worse (0.080): arm motion says
-    little about speed and the model overfits to it. About ten minutes of labelled recording already gets most
-    of the accuracy (0.067); an hour gets 0.040.</p>
+  <p><strong>The legs carry the speed information.</strong> In cross-validation, pelvis IMU alone 0.197 m/s,
+    plus the legs 0.135, plus legs and waist 0.132, everything 0.143. Adding only the arms makes it worse (0.203):
+    arm motion says little about speed and the model overfits to it. Permutation importance agrees: the mean
+    speed of one hip joint is the single most important feature, the arms contribute nothing. About twenty
+    minutes of labelled recording give the full accuracy; more data does not help this model.</p>
   <p><strong>Drift monitoring without labels mostly measures what the robot did that hour.</strong> Comparing
     an hour of live requests with the training distribution (PSI over the 140 features) gives 0.7 for a moving
     robot, 2.8 for a robot that mostly stands still, and 11 for random fake sensor data. So the alert threshold

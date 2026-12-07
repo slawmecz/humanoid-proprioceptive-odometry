@@ -1,0 +1,70 @@
+{
+ "top": [
+  {
+   "feature": "dq_6_absmean",
+   "mae_increase": 0.06062421404766548
+  },
+  {
+   "feature": "dq_12_absmean",
+   "mae_increase": 0.014488176419504277
+  },
+  {
+   "feature": "tau_13_std",
+   "mae_increase": 0.006253320198574821
+  },
+  {
+   "feature": "dq_3_std",
+   "mae_increase": 0.005354360137059705
+  },
+  {
+   "feature": "tau_9_std",
+   "mae_increase": 0.005198291230605491
+  },
+  {
+   "feature": "dq_0_std",
+   "mae_increase": 0.004826163202861988
+  },
+  {
+   "feature": "tau_10_std",
+   "mae_increase": 0.0048115485658187344
+  },
+  {
+   "feature": "tau_4_std",
+   "mae_increase": 0.004393983335044848
+  },
+  {
+   "feature": "tau_6_std",
+   "mae_increase": 0.004379641528868171
+  },
+  {
+   "feature": "dq_4_std",
+   "mae_increase": 0.0037236285879731343
+  },
+  {
+   "feature": "dq_10_absmean",
+   "mae_increase": 0.003373034005682627
+  },
+  {
+   "feature": "gyro_y_mean",
+   "mae_increase": 0.0026126534145866154
+  },
+  {
+   "feature": "tau_0_std",
+   "mae_increase": 0.0024464364121832335
+  },
+  {
+   "feature": "tau_3_std",
+   "mae_increase": 0.002404680650494243
+  },
+  {
+   "feature": "dq_22_std",
+   "mae_increase": 0.0020060013711666698
+  }
+ ],
+ "groups": {
+  "imu": 0.00649042205344977,
+  "legs": 0.1103234857882373,
+  "waist": 0.022861415881361865,
+  "arms": -0.0026913531332107567
+ }
+}

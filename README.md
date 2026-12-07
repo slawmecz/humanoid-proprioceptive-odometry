@@ -158,15 +158,24 @@ costs a factor of three or more, and dance is the hardest.
 Load test from inside the cluster, 20 robots at one request per second for 30 s: p50 36 ms,
 p95 67 ms, max 187 ms, no failed request. Training takes about 30 s inside Airflow.
 
-How much labelled data the model needs (`experiments/learning_curve.py`, training clips added in
-name order, forward error on the validation session): 1.8 min of data 0.29 m/s, 10 min 0.067,
-19 min 0.045, 59 min 0.040.
+Is the tree model worth it (`experiments/baselines_and_seeds.py`, same cross-validation, forward
+error): always the average speed 0.263, a linear model (ridge) on the same 140 features 0.210,
+gradient boosting 0.143. Five random seeds give the same 0.143: with this data and these settings
+the model is deterministic, the spread that matters is the one between sessions above.
 
-Which sensors matter (`experiments/sensor_groups.py`, validation session, forward error in m/s):
-pelvis IMU only 0.053, IMU + legs 0.046, IMU + legs + waist 0.041, everything 0.040, but IMU +
-arms 0.080. The legs carry the speed information; the arms alone only add noise. The dataset does
-not name the joints, the usual G1 order (legs 0-11, waist 12-14, arms 15-28) was checked on a
-walking recording: the leg joints move 2.3 times faster than the arm joints there.
+How much labelled data the model needs (`experiments/learning_curve.py`, same folds, every
+training recording cut to its first part, forward error): 2.6 min of training data 0.209,
+5 min 0.189, 10 min 0.176, 18 min 0.137, 26 min 0.134, 53 min (all) 0.143. About twenty minutes
+of labelled recording give the full accuracy; more data does not help this model.
+
+Which sensors matter (`experiments/sensor_groups.py`, same cross-validation, forward error):
+pelvis IMU only 0.197, IMU + legs 0.135, IMU + legs + waist 0.132, everything 0.143, IMU + arms
+0.203. The legs carry the speed information; the arm joints add nothing and even hurt a little.
+Permutation importance (`experiments/feature_importance.py`) says the same: the single most
+important feature is the mean speed of a hip joint (shuffling it adds 0.06 m/s of error), the leg
+features together add 0.11, the waist 0.02, the IMU 0.007, the arms nothing. The dataset does not
+name the joints, the usual G1 order (legs 0-11, waist 12-14, arms 15-28) was checked on a walking
+recording: the leg joints move 2.3 times faster than the arm joints there.
 
 The final test (`experiments/new_robot.py`, run once, trained on all 28 development recordings),
 error of the whole speed vector in m/s (AVE, the paper's metric):
