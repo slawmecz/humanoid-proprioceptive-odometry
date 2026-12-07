@@ -3,7 +3,7 @@ import json
 import numpy as np
 import polars as pl
 
-from g1speed import featurize, ingest, publish, train
+from g1speed import featurize, ingest, model_store, publish, train
 from tests.mock_clip import write_clip
 
 SETTINGS = {
@@ -126,12 +126,12 @@ def test_publish_gate_needs_better_than_baseline_and_live_model(tmp_path):
     assert publish.publish(worse_than_baseline, store) is False
     first = fake_candidate(tmp_path / "c2", "v2", [0.1, 0.1, 0.1], [0.2, 0.2, 0.2])
     assert publish.publish(first, store) is True
-    assert publish.current_version(store) == "v2"
+    assert model_store.current_version(store) == "v2"
     not_better = fake_candidate(tmp_path / "c3", "v3", [0.1, 0.1, 0.1], [0.2, 0.2, 0.2])
     assert publish.publish(not_better, store) is False
     better = fake_candidate(tmp_path / "c4", "v4", [0.05, 0.05, 0.05], [0.2, 0.2, 0.2])
     assert publish.publish(better, store) is True
-    assert publish.current_version(store) == "v4"
+    assert model_store.current_version(store) == "v4"
     assert (store / "v2").exists() and (store / "v4" / "model_full.joblib").exists()
 
 
@@ -139,10 +139,10 @@ def test_promote_copies_the_live_model_to_the_other_store(tmp_path):
     acc, prod = tmp_path / "acc", tmp_path / "prod"
     publish.publish(fake_candidate(tmp_path / "c", "v9", [0.1, 0.1, 0.1], [0.2, 0.2, 0.2]), acc)
     assert publish.promote(acc, prod) == "v9"
-    assert publish.current_version(prod) == "v9"
+    assert model_store.current_version(prod) == "v9"
     assert publish.promote(acc, prod) == "v9"  # again: nothing breaks, nothing copied twice
 
 
 def test_empty_store_has_no_current_model(tmp_path):
-    assert publish.current_version(tmp_path) is None
-    assert publish.current_dir(tmp_path) is None
+    assert model_store.current_version(tmp_path) is None
+    assert model_store.current_dir(tmp_path) is None

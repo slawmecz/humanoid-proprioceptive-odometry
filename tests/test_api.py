@@ -6,7 +6,7 @@ import polars as pl
 import pytest
 from fastapi.testclient import TestClient
 
-from g1speed import api, batch_score, featurize, ingest, publish, train
+from g1speed import api, batch_score, featurize, ingest, model_store, publish, train
 from tests.mock_clip import fake_arrays, write_clip
 from tests.test_pipeline import make_landing, make_settings
 
@@ -37,7 +37,7 @@ def test_health_tells_the_model_version(served):
     settings, client = served
     answer = client.get("/health").json()
     assert answer["status"] == "ok"
-    assert answer["model_version"] == publish.current_version(settings["model_store"])
+    assert answer["model_version"] == model_store.current_version(settings["model_store"])
     assert answer["env"] == "test"
 
 
@@ -103,6 +103,6 @@ def test_create_app_uses_the_environment_settings(served, monkeypatch, tmp_path)
 
 def test_empty_clip_scores_nothing(served, tmp_path):
     settings, client = served
-    model = api.load_model(settings["model_store"])
+    model = model_store.load_model(settings["model_store"])
     clip = write_clip(tmp_path / "landing" / "robot1_walk_day1_0", n_frames=0)
     assert batch_score.score_clip(model, clip, settings).height == 0

@@ -1,3 +1,4 @@
+# the pipeline and the batch jobs (also installed into the airflow image)
 numpy==2.4.6
 polars==2.2.0
 pyarrow==26.0.1
@@ -5,11 +6,5 @@ scikit-learn==1.9.1
 joblib==1.6.0
 PyYAML==6.0.4
 huggingface_hub==2.6.0
-fastapi==0.165.2
-uvicorn==0.55.0
-httpx==0.29.0
 prometheus_client==0.26.0
-pytest==9.2.0
-coverage==7.18.0
-ruff==0.17.6
-isort==9.0.2
+httpx==0.29.0

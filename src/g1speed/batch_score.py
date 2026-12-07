@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
-from g1speed import api, featurize, ingest, train
+from g1speed import featurize, ingest, model_store, train
 from g1speed.settings import load_settings
 
 log = logging.getLogger(__name__)
@@ -27,7 +27,7 @@ def score_clip(model, clip_dir, settings):
 
 
 def batch_score(settings):
-    model = api.load_model(settings["model_store"])
+    model = model_store.load_model(settings["model_store"])
     out_dir = scores_dir(settings)
     out_dir.mkdir(parents=True, exist_ok=True)
     done = 0

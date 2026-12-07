@@ -1,0 +1,5 @@
+# tests and formatting
+pytest==9.2.0
+coverage==7.18.0
+ruff==0.17.6
+isort==9.0.2

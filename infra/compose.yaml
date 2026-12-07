@@ -1,0 +1,53 @@
+# the batch side of the system: airflow with the pipelines, plus the parts of the monitoring stack
+# that live outside kubernetes (pushgateway, alertmanager, grafana). the api runs in kind.
+# run it with: make stack-up
+services:
+
+  airflow:
+    image: g1speed-airflow:latest
+    command: airflow standalone
+    ports:
+      - "4242:8080"
+    environment:
+      - _AIRFLOW_DB_MIGRATE=true
+      - AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS=true  # local only, no login screen
+      - AIRFLOW__CORE__LOAD_EXAMPLES=false
+      - APP_ENV=acc
+    volumes:
+      - ../dags:/opt/airflow/dags
+      - ../work:/work
+      - ../data/landing:/work/landing
+    depends_on:
+      pushgateway:
+        condition: service_healthy
+    healthcheck:
+      test: wget -q -O /dev/null http://localhost:8080/api/v2/monitor/health || exit 1
+      interval: 10s
+      retries: 12
+
+  pushgateway:
+    image: prom/pushgateway:v1.11.1
+    ports:
+      - "9091:9091"
+    healthcheck:
+      test: wget -q -O /dev/null http://localhost:9091/-/ready || exit 1
+      interval: 5s
+      retries: 5
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./telemetry/alertmanager.yml:/etc/alertmanager/alertmanager.yml
+
+  grafana:
+    image: grafana/grafana:12.4.16
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+    volumes:
+      - ./telemetry/grafana/provisioning:/etc/grafana/provisioning
+      - ./telemetry/grafana/dashboards:/var/lib/grafana/dashboards

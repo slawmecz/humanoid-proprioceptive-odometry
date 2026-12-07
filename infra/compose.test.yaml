@@ -1,0 +1,62 @@
+# the integration test stack: fake data -> pipeline -> model -> api -> prometheus, then the tests
+# run it with: make compose-test
+services:
+
+  pipeline:
+    image: g1speed:latest
+    environment:
+      - APP_ENV=test
+    volumes:
+      - work:/work
+    command: >
+      sh -c "python scripts/mock_data.py /work/landing
+      && python -m g1speed.ingest
+      && python -m g1speed.featurize
+      && python -m g1speed.train
+      && python -m g1speed.publish"
+
+  api:
+    image: g1speed:latest
+    environment:
+      - APP_ENV=test
+    volumes:
+      - work:/work
+    ports:
+      - "8010:8000"
+    depends_on:
+      pipeline:
+        condition: service_completed_successfully
+    healthcheck:
+      test: python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+      interval: 3s
+      retries: 10
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./telemetry/prometheus.test.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9095:9090"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: wget -q -O /dev/null http://localhost:9090/-/ready || exit 1
+      interval: 3s
+      retries: 10
+
+  tests:
+    image: g1speed:latest
+    environment:
+      - APP_ENV=test
+      - API_URL=http://api:8000
+      - PROMETHEUS_URL=http://prometheus:9090
+    volumes:
+      - work:/work
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    command: python -m pytest -q tests/integration
+
+volumes:
+  work:

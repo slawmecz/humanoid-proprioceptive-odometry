@@ -1,0 +1,11 @@
+# the pipeline image: airflow plus our code, so every dag task runs the same code as the api
+FROM apache/airflow:3.1.0-python3.12
+
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
+
+COPY --chown=airflow:root src /opt/airflow/project/src
+COPY --chown=airflow:root scripts /opt/airflow/project/scripts
+COPY --chown=airflow:root configs /opt/airflow/project/configs
+
+ENV PYTHONPATH=/opt/airflow/project/src

@@ -7,13 +7,12 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-import joblib
 import numpy as np
 from fastapi import FastAPI, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 from pydantic import BaseModel
 
-from g1speed import checks, features, publish
+from g1speed import checks, features, model_store
 from g1speed.settings import load_settings
 
 log = logging.getLogger(__name__)
@@ -42,17 +41,6 @@ class SpeedRequest(BaseModel):
     lidar_speed: list[float] | None = None  # the robot's own estimate, when it has one
 
 
-def load_model(store):
-    # loaded once at start. a new model comes with a rolling update of the pods, not with a reload
-    folder = publish.current_dir(store)
-    return {
-        "version": folder.name,
-        "full": joblib.load(folder / "model_full.joblib"),
-        "imu": joblib.load(folder / "model_imu.joblib"),
-        "features": json.loads((folder / "features.json").read_text()),
-    }
-
-
 def predict_speed(model, imu, joints):
     # the backup model only needs the imu, used when the joint sensors are broken
     which = "imu" if joints is None else "full"
@@ -72,7 +60,8 @@ def log_request(log_dir, record):
 def create_app(settings=None):
     settings = settings or load_settings()
     app = FastAPI(title="humanoid speed api")
-    model = load_model(settings["model_store"])
+    # loaded once at start. a new model comes with a rolling update of the pods, not with a reload
+    model = model_store.load_model(settings["model_store"])
     log_dir = Path(settings["work_dir"]) / "requests"
     MODEL_INFO.labels(version=model["version"], env=settings["env"]).set(1)
     log.info("loaded model %s for env %s", model["version"], settings["env"])

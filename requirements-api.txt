@@ -1,0 +1,3 @@
+# only the http api needs these (airflow brings its own fastapi, so they stay out of its image)
+fastapi==0.165.2
+uvicorn==0.55.0
