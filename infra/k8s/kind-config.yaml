@@ -1,0 +1,16 @@
+# the local kubernetes cluster. REPO_DIR is filled in by `make cluster-up`, kind needs an absolute path.
+# the work folder is mounted into the node, so the api pods can read the models the pipeline wrote
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraMounts:
+      - hostPath: REPO_DIR/work
+        containerPath: /work
+    extraPortMappings:
+      - containerPort: 30080   # api, production
+        hostPort: 8080
+      - containerPort: 30081   # api, acceptance
+        hostPort: 8081
+      - containerPort: 30090   # prometheus
+        hostPort: 9090

@@ -1,0 +1,15 @@
+# acceptance and production are two namespaces in the same cluster: same images, own config
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: acc
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring

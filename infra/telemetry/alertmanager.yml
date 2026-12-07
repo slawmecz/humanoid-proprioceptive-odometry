@@ -1,0 +1,10 @@
+# alertmanager groups the alerts and shows them in its ui (localhost:9093). there is no pager or
+# mail here, a real team would add a receiver with their chat or on-call tool
+route:
+  receiver: team
+  group_by: [alertname, severity]
+  group_wait: 10s
+  repeat_interval: 1h
+
+receivers:
+  - name: team

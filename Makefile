@@ -1,4 +1,4 @@
-PY = .venv/bin/python
+PY ?= .venv/bin/python
 export PYTHONPATH = src
 export APP_ENV ?= dev
 
@@ -34,6 +34,44 @@ api:
 build:
 	docker build -f infra/docker/Dockerfile.api -t g1speed:latest .
 	docker build -f infra/docker/Dockerfile.airflow -t g1speed-airflow:latest .
+
+# the batch side and the monitoring tools outside kubernetes
+stack-up:
+	docker compose -f infra/compose.yaml up -d --wait
+
+stack-down:
+	docker compose -f infra/compose.yaml down
+
+# kubernetes with kind: the api in acc and prod, prometheus in monitoring
+cluster-up:
+	mkdir -p work/models
+	sed "s|REPO_DIR|$(CURDIR)|" infra/k8s/kind-config.yaml > work/kind-config.yaml
+	kind create cluster --name g1speed --config work/kind-config.yaml
+	kubectl apply -f infra/k8s/namespaces.yaml
+	kubectl -n monitoring create configmap prometheus-config \
+		--from-file=infra/telemetry/prometheus.yml --from-file=infra/telemetry/alerts.yml \
+		--dry-run=client -o yaml | kubectl apply -f -
+	kubectl apply -f infra/k8s/prometheus.yaml
+
+cluster-down:
+	kind delete cluster --name g1speed
+
+load-image:
+	kind load docker-image g1speed:latest --name g1speed
+
+deploy-acc:
+	kubectl -n acc apply -f infra/k8s/config-acc.yaml -f infra/k8s/api.yaml -f infra/k8s/service-acc.yaml
+	kubectl -n acc rollout status deployment/speed-api
+
+deploy-prod:
+	kubectl -n prod apply -f infra/k8s/config-prod.yaml -f infra/k8s/api.yaml -f infra/k8s/service-prod.yaml
+	kubectl -n prod rollout status deployment/speed-api
+
+# the accepted model goes to production: copy it to the prod store, then roll the pods one by one
+promote:
+	$(PY) -c "from g1speed import publish; publish.promote('work/models/acc', 'work/models/prod')"
+	kubectl -n prod rollout restart deployment/speed-api
+	kubectl -n prod rollout status deployment/speed-api
 
 # integration tests: fake data -> pipeline -> api -> prometheus, then pytest against the running stack
 compose-test:

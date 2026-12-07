@@ -1,0 +1,80 @@
+# the alerts. critical = somebody should look now, warning = look today
+groups:
+  - name: speed-api
+    rules:
+      - alert: ApiDown
+        expr: sum(up{job="speed-api", namespace="prod"}) == 0 or absent(up{job="speed-api", namespace="prod"})
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: no production api pod answers prometheus
+
+      - alert: HighErrorRate
+        expr: >
+          sum(rate(http_responses_total{namespace="prod", status=~"5.."}[5m]))
+          / sum(rate(http_responses_total{namespace="prod"}[5m])) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: more than 5% of the production responses are server errors
+
+      - alert: SlowResponses
+        expr: histogram_quantile(0.95, sum(rate(speed_request_seconds_bucket{namespace="prod"}[5m])) by (le)) > 0.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 95% of the answers should take under 200 ms, they do not
+
+      - alert: BackupModelUsedALot
+        expr: >
+          sum(rate(speed_requests_missing_joints_total{namespace="prod"}[10m]))
+          / sum(rate(speed_requests_total{namespace="prod"}[10m])) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: over 20% of the requests come without joint data, check the robots' joint sensors
+
+      - alert: HighLiveError
+        expr: histogram_quantile(0.5, sum(rate(speed_live_error_mps_bucket{namespace="prod"}[10m])) by (le)) > 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: the estimate disagrees with the robots' own lidar speed by more than 0.15 m/s
+
+      - alert: SpeedWhileStandingStill
+        expr: max(speed_at_rest_mps{namespace="prod"}) > 0.15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: a robot stands still but the model says it moves, the sensors or the model are off
+
+  - name: pipeline
+    rules:
+      - alert: InputDrift
+        expr: g1speed_drift_max_feature_psi{env="prod"} > 0.2
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: the live sensor data looks different from the training data (psi over 0.2)
+
+      - alert: PredictionDrift
+        expr: max(g1speed_drift_prediction_psi_vel_x{env="prod"} or g1speed_drift_prediction_psi_vel_y{env="prod"} or g1speed_drift_prediction_psi_vel_z{env="prod"}) > 0.2
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: the predicted speeds are distributed differently than during training
+
+      - alert: TrainingRunFailed
+        expr: g1speed_dag_failed == 1
+        labels:
+          severity: warning
+        annotations:
+          summary: the last run of an airflow dag failed, check the airflow ui

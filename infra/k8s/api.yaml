@@ -1,0 +1,64 @@
+# the api deployment, the same file for acc and prod (the namespace and the configmap differ)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: speed-api
+spec:
+  replicas: 2                 # one pod can die or be updated while the other keeps answering
+  selector:
+    matchLabels:
+      app: speed-api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0       # never take a pod away before the new one is ready
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: speed-api
+      annotations:
+        prometheus.io/scrape: "true"   # prometheus finds every pod through these annotations
+        prometheus.io/port: "8000"
+    spec:
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: api
+          image: g1speed:latest
+          imagePullPolicy: IfNotPresent   # the image is loaded into kind by hand, there is no registry
+          envFrom:
+            - configMapRef:
+                name: speed-config
+          env:
+            - name: POLARS_MAX_THREADS   # the pod gets 1 cpu, polars would otherwise start a thread per core
+              value: "2"
+          ports:
+            - containerPort: 8000
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]   # keep answering while kubernetes stops sending traffic to this pod
+          volumeMounts:
+            - name: work
+              mountPath: /work
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+      volumes:
+        - name: work
+          hostPath:
+            path: /work       # the repo's work folder, mounted into the kind node (see kind-config.yaml)

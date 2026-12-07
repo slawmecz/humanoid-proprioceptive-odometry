@@ -1,0 +1,50 @@
+# this script is the load test: a fleet of robots sends one request per second each for a while,
+# then we look at how fast the api answered and how many requests failed
+# usage: python scripts/load_test.py <api url> [robots] [seconds]
+import sys
+import threading
+import time
+
+import httpx
+import numpy as np
+
+from tests.mock_clip import fake_arrays
+
+MAX_P95_SECONDS = 0.2
+MIN_SUCCESS = 0.99
+
+
+def one_robot(url, robot_id, seconds, results):
+    imu, _, joints, _ = fake_arrays(200, seed=robot_id)
+    body = {"robot_id": f"robot{robot_id}", "imu": imu.tolist(), "joints": joints.tolist()}
+    end = time.time() + seconds
+    with httpx.Client(timeout=2.0) as client:
+        while time.time() < end:
+            start = time.perf_counter()
+            try:
+                ok = client.post(url + "/predict", json=body).status_code == 200
+            except httpx.HTTPError:
+                ok = False  # a killed pod or a timeout counts as a failed request
+            results.append((ok, time.perf_counter() - start))
+            time.sleep(max(0.0, 1.0 - (time.perf_counter() - start)))
+
+
+def load_test(url, robots=20, seconds=30):
+    results = []
+    threads = [threading.Thread(target=one_robot, args=(url, i, seconds, results)) for i in range(robots)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    latencies = np.array([r[1] for r in results])
+    success = np.mean([r[0] for r in results])
+    p95 = float(np.percentile(latencies, 95))
+    print(f"{len(results)} requests from {robots} robots in {seconds} s")
+    print(f"success rate {success:.3f}, p50 {np.median(latencies) * 1000:.0f} ms, p95 {p95 * 1000:.0f} ms, max {latencies.max() * 1000:.0f} ms")
+    return success >= MIN_SUCCESS and p95 < MAX_P95_SECONDS
+
+
+if __name__ == "__main__":
+    robots = int(sys.argv[2]) if len(sys.argv) > 2 else 20
+    seconds = int(sys.argv[3]) if len(sys.argv) > 3 else 30
+    sys.exit(0 if load_test(sys.argv[1], robots, seconds) else 1)
