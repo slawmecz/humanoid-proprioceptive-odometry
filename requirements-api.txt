@@ -1,3 +1,4 @@
 # only the http api needs these (airflow brings its own fastapi, so they stay out of its image)
+# uvicorn[standard] brings the fast c http parser, the requests carry 200 frames of sensor data each
 fastapi==0.165.2
-uvicorn==0.55.0
+uvicorn[standard]==0.55.0

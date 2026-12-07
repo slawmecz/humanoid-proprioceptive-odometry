@@ -15,6 +15,11 @@ RETRIES = 5
 TIMEOUT_S = 2.0
 
 
+def rounded(array):
+    # 4 decimals is plenty for these sensors and makes the request a lot smaller
+    return np.round(array.astype(float), 4).tolist()
+
+
 def send_with_retry(client, url, body):
     for attempt in range(RETRIES):
         try:
@@ -40,9 +45,9 @@ def replay(clip_dir, url, per_second=2.0, with_joints=True, settings=None):
         for start, end in windows(clip, settings["window_frames"], settings["stride_frames"]):
             body = {
                 "robot_id": robot_id,
-                "imu": clip["imu"][start:end].tolist(),
-                "joints": clip["joints"][start:end].tolist() if with_joints else None,
-                "lidar_speed": clip["velocity"][start:end].mean(axis=0).tolist(),
+                "imu": rounded(clip["imu"][start:end]),
+                "joints": rounded(clip["joints"][start:end]) if with_joints else None,
+                "lidar_speed": rounded(clip["velocity"][start:end].mean(axis=0)),
             }
             response = send_with_retry(client, url, body)
             if response is not None and response.status_code == 200:

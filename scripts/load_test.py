@@ -1,6 +1,7 @@
 # this script is the load test: a fleet of robots sends one request per second each for a while,
 # then we look at how fast the api answered and how many requests failed
 # usage: python scripts/load_test.py <api url> [robots] [seconds]
+import json
 import sys
 import threading
 import time
@@ -14,15 +15,23 @@ MAX_P95_SECONDS = 0.2
 MIN_SUCCESS = 0.99
 
 
+def rounded(array):
+    return np.round(array.astype(float), 4).tolist()
+
+
 def one_robot(url, robot_id, seconds, results):
     imu, _, joints, _ = fake_arrays(200, seed=robot_id)
-    body = {"robot_id": f"robot{robot_id}", "imu": imu.tolist(), "joints": joints.tolist()}
+    # the body is encoded once, so the test measures the api and not this script's json encoding.
+    # 4 decimals like a real robot would send, the sensors are not more precise than that anyway
+    body = json.dumps({"robot_id": f"robot{robot_id}", "imu": rounded(imu), "joints": rounded(joints)})
+    headers = {"content-type": "application/json"}
+    time.sleep(robot_id / 20)  # real robots are not synchronized, spread the starts over a second
     end = time.time() + seconds
     with httpx.Client(timeout=2.0) as client:
         while time.time() < end:
             start = time.perf_counter()
             try:
-                ok = client.post(url + "/predict", json=body).status_code == 200
+                ok = client.post(url + "/predict", content=body, headers=headers).status_code == 200
             except httpx.HTTPError:
                 ok = False  # a killed pod or a timeout counts as a failed request
             results.append((ok, time.perf_counter() - start))

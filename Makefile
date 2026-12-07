@@ -67,6 +67,11 @@ deploy-prod:
 	kubectl -n prod apply -f infra/k8s/config-prod.yaml -f infra/k8s/api.yaml -f infra/k8s/service-prod.yaml
 	kubectl -n prod rollout status deployment/speed-api
 
+# load test from inside the cluster: 20 robots, one request per second each, for 30 seconds
+load-test:
+	kubectl -n prod run load-test --rm -i --restart=Never --image=g1speed:latest --image-pull-policy=IfNotPresent \
+		-- python scripts/load_test.py http://speed-api:8000 20 30
+
 # the accepted model goes to production: copy it to the prod store, then roll the pods one by one
 promote:
 	$(PY) -c "from g1speed import publish; publish.promote('work/models/acc', 'work/models/prod')"
