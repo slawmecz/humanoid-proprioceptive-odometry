@@ -56,16 +56,19 @@ groups:
 
   - name: pipeline
     rules:
+      # calibrated by replaying recordings through the api: a moving robot gives a mean psi of 0.7,
+      # a robot that mostly stands still 2.8, random fake sensor data 11. one hour of data reflects
+      # what the robot did that hour, so this catches sensor garbage or a very different robot, not subtle shifts
       - alert: InputDrift
-        expr: g1speed_drift_max_feature_psi{env="prod"} > 0.2
+        expr: g1speed_drift_mean_feature_psi{env="prod"} > 5
         for: 1h
         labels:
           severity: warning
         annotations:
-          summary: the live sensor data looks different from the training data (psi over 0.2)
+          summary: the live sensor data looks nothing like the training data (mean psi over 5)
 
       - alert: PredictionDrift
-        expr: max(g1speed_drift_prediction_psi_vel_x{env="prod"} or g1speed_drift_prediction_psi_vel_y{env="prod"} or g1speed_drift_prediction_psi_vel_z{env="prod"}) > 0.2
+        expr: max(g1speed_drift_prediction_psi_vel_x{env="prod"} or g1speed_drift_prediction_psi_vel_y{env="prod"} or g1speed_drift_prediction_psi_vel_z{env="prod"}) > 5
         for: 1h
         labels:
           severity: warning

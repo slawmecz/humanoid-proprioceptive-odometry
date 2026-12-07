@@ -6,6 +6,7 @@ import logging
 import time
 from pathlib import Path
 
+import numpy as np
 from prometheus_client import CollectorRegistry, Gauge, push_to_gateway
 
 from g1speed import checks, model_store, train
@@ -36,6 +37,9 @@ def drift_scores(records, stats):
         if not name.startswith("pred_")
     }
     worst = max(feature_psi, key=feature_psi.get)
+    # one hour of a few robots never covers all motions of the training set, so single features
+    # always look shifted. the mean over all features is what the alert looks at, the worst one is info
+    scores["mean_feature_psi"] = float(np.mean(list(feature_psi.values())))
     scores["max_feature_psi"] = feature_psi[worst]
     scores["worst_feature"] = worst
     for i, target in enumerate(train.TARGETS):
@@ -59,6 +63,8 @@ def drift_check(settings):
     stats = json.loads((model_store.current_dir(settings["model_store"]) / "stats.json").read_text())
     records = recent_records(Path(settings["work_dir"]) / "requests")
     if not records:
+        # push only the count: the pushgateway then drops the old psi values instead of showing stale ones
+        push_scores({"live_requests": 0}, settings["pushgateway_url"], settings["env"])
         log.info("no requests in the last %d hour(s), nothing to check", HOURS_BACK)
         return None
     scores = drift_scores(records, stats)

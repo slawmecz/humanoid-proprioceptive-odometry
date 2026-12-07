@@ -73,8 +73,10 @@ load-test:
 		-- python scripts/load_test.py http://speed-api:8000 20 30
 
 # the accepted model goes to production: copy it to the prod store, then roll the pods one by one
+# (the first time this also creates the prod deployment)
 promote:
 	$(PY) -c "from g1speed import publish; publish.promote('work/models/acc', 'work/models/prod')"
+	kubectl -n prod apply -f infra/k8s/config-prod.yaml -f infra/k8s/api.yaml -f infra/k8s/service-prod.yaml
 	kubectl -n prod rollout restart deployment/speed-api
 	kubectl -n prod rollout status deployment/speed-api
 

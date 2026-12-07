@@ -52,11 +52,11 @@ def test_acceptance_passes_for_a_good_model(tmp_path):
 def test_drift_scores_are_small_for_training_like_data_and_large_after_a_shift(tmp_path):
     settings = trained(tmp_path)
     stats = json.loads((model_store.current_dir(settings["model_store"]) / "stats.json").read_text())
-    # the fake training data is standard normal, so records drawn the same way barely drift
+    # records shifted far away from the training data must score much higher than unshifted ones
     calm = drift.drift_scores(fake_records(300), stats)
     shifted = drift.drift_scores(fake_records(300, shift=5.0), stats)
     assert calm["full_requests"] == 300 and calm["max_feature_psi"] < shifted["max_feature_psi"]
-    assert shifted["max_feature_psi"] > 1.0
+    assert calm["mean_feature_psi"] < shifted["mean_feature_psi"] and shifted["mean_feature_psi"] > 1.0
     assert "prediction_psi_vel_x" in calm
 
 
@@ -76,9 +76,10 @@ def test_drift_check_reads_recent_logs_and_pushes(tmp_path, monkeypatch):
     assert pushed == [("pushgateway:9091", "g1speed_drift")]
 
 
-def test_drift_check_without_requests_does_nothing(tmp_path, monkeypatch):
+def test_drift_check_without_requests_pushes_only_the_zero_count(tmp_path, monkeypatch):
     settings = trained(tmp_path)
-    monkeypatch.setattr(
-        drift, "push_to_gateway", lambda *a, **k: (_ for _ in ()).throw(AssertionError("pushed"))
-    )
+    pushed = []
+    monkeypatch.setattr(drift, "push_to_gateway", lambda url, job, registry: pushed.append(registry))
     assert drift.drift_check(settings) is None
+    names = [m.name for m in pushed[0].collect()]
+    assert names == ["g1speed_drift_live_requests"]
