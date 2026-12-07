@@ -1,4 +1,5 @@
 import json
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -93,6 +94,23 @@ def test_batch_score_writes_one_file_per_clip_with_predictions(served, tmp_path)
     assert batch_score.batch_score(settings) == 0
     table = pl.read_parquet(batch_score.scores_dir(settings) / "robot3_walk_day2_1.parquet")
     assert "pred_vel_x" in table.columns and "vel_x" in table.columns and table.height > 0
+
+
+def test_parallel_requests_do_not_mix_their_log_lines(served):
+    settings, client = served
+    body = request_body()
+    threads = [
+        threading.Thread(target=lambda: [client.post("/predict", json=body) for _ in range(20)])
+        for _ in range(5)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    log_file = next((Path(settings["work_dir"]) / "requests").glob("*.jsonl"))
+    lines = log_file.read_text().splitlines()
+    assert len(lines) >= 100
+    assert all(json.loads(line)["robot"] == "robot9" for line in lines)
 
 
 def test_create_app_uses_the_environment_settings(served, monkeypatch, tmp_path):

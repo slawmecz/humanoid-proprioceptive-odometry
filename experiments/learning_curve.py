@@ -26,8 +26,9 @@ def main():
     for n in range(1, len(clips) + 1):
         part = train_table.filter(pl.col("clip").is_in(clips[:n]))
         minutes = part.height * settings["stride_frames"] / FRAMES_PER_MINUTE
-        models = train.fit_models(part.select(cols).to_numpy(), part.select(train.TARGETS).to_numpy(),
-                                  settings["model_settings"][1])
+        models = train.fit_models(
+            part.select(cols).to_numpy(), part.select(train.TARGETS).to_numpy(), settings["model_settings"][1]
+        )
         mae = train.mae_per_axis(y_val, train.predict(models, x_val))
         curve.append({"clips": n, "minutes": round(minutes, 1), "mae": mae, "mae_mean": float(np.mean(mae))})
         print(f"{n:2d} clips, {minutes:6.1f} min of data -> validation mae {np.round(mae, 3)}")

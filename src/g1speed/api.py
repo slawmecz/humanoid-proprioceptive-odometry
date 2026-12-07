@@ -3,6 +3,7 @@
 import json
 import logging
 import socket
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -49,11 +50,14 @@ def predict_speed(model, imu, joints):
     return [float(m.predict(x)[0]) for m in model[which]], which, row
 
 
+LOG_LOCK = threading.Lock()  # requests are handled in threads, two of them must not mix their lines
+
+
 def log_request(log_dir, record):
     # one json line per request, the monitoring job reads these later for the drift check
     log_dir.mkdir(parents=True, exist_ok=True)
     name = f"{socket.gethostname()}_{datetime.now().strftime('%Y%m%d_%H')}.jsonl"
-    with open(log_dir / name, "a") as f:
+    with LOG_LOCK, open(log_dir / name, "a") as f:
         f.write(json.dumps(record) + "\n")
 
 

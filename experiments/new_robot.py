@@ -36,15 +36,24 @@ def main():
     tests = {"new_robot_11083": table.filter(is_new_robot), "paper_test_clip": table.filter(is_paper_test)}
     results = {"train_windows": development.height, "train_clips": development["clip"].n_unique()}
     baseline = development.select(train.TARGETS).to_numpy().mean(axis=0)
-    for name, cols in [("full", features.feature_names()), ("imu_only", features.feature_names(with_joints=False))]:
-        models = train.fit_models(development.select(cols).to_numpy(), development.select(train.TARGETS).to_numpy(),
-                                  settings["model_settings"][1])
+    for name, cols in [
+        ("full", features.feature_names()),
+        ("imu_only", features.feature_names(with_joints=False)),
+    ]:
+        models = train.fit_models(
+            development.select(cols).to_numpy(),
+            development.select(train.TARGETS).to_numpy(),
+            settings["model_settings"][1],
+        )
         for test_name, test_table in tests.items():
             results[f"{name}__{test_name}"] = evaluate(models, cols, test_table)
     for test_name, test_table in tests.items():
         y = test_table.select(train.TARGETS).to_numpy()
-        results[f"baseline__{test_name}"] = {"mae": train.mae_per_axis(y, np.tile(baseline, (len(y), 1))),
-                                             "ave": ave(y, np.tile(baseline, (len(y), 1))), "windows": len(y)}
+        results[f"baseline__{test_name}"] = {
+            "mae": train.mae_per_axis(y, np.tile(baseline, (len(y), 1))),
+            "ave": ave(y, np.tile(baseline, (len(y), 1))),
+            "windows": len(y),
+        }
     RESULTS.mkdir(parents=True, exist_ok=True)
     (RESULTS / "new_robot.json").write_text(json.dumps(results, indent=1))
     for key, value in results.items():
