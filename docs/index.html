@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Humanoid proprioceptive odometry</title>
+<style>
+  :root { --ink: #1c1c1c; --muted: #5f6368; --line: #e3e3e3; --accent: #1565c0; --bg: #ffffff; --card: #f6f7f9; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #ececec; --muted: #a0a4ab; --line: #333; --accent: #64b5f6; --bg: #121212; --card: #1d1f23; }
+  }
+  body { margin: 0; font: 17px/1.55 Georgia, "Times New Roman", serif; color: var(--ink); background: var(--bg); }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 1.35rem; margin: 40px 0 12px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  .lead { font-size: 1.15rem; color: var(--muted); margin: 0 0 16px; }
+  .links a { margin-right: 18px; color: var(--accent); }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 0.95rem; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: normal; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  pre { background: var(--card); padding: 12px; overflow-x: auto; font-size: 0.8rem; line-height: 1.35; }
+  .viewer { background: var(--card); border-radius: 8px; padding: 12px; margin: 12px 0; }
+  canvas { width: 100%; height: auto; display: block; background: var(--bg); border-radius: 6px; }
+  .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 8px; font-size: 0.95rem; }
+  .controls button { font: inherit; padding: 4px 12px; }
+  .speed { font-variant-numeric: tabular-nums; }
+  .note { color: var(--muted); font-size: 0.9rem; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>How fast is the robot moving?</h1>
+  <p class="lead">Speed estimation for a Unitree G1 humanoid from its own body sensors, built as a monitored ML system.</p>
+  <p class="links">
+    <a href="https://github.com/slawmecz/humanoid-proprioceptive-odometry">Code on GitHub</a>
+    <a href="https://huggingface.co/datasets/Open-IO/humanoid-g1-odometry">Dataset</a>
+    <a href="https://arxiv.org/abs/2610.25988">SSIO paper</a>
+  </p>
+
+  <h2>The robot it never saw</h2>
+  <p>A G1 robot the model was never trained on walks around. The figure is drawn from the recorded body-part
+    positions, the speed below it is the model's estimate from one second of the pelvis IMU and the 29 joints,
+    next to the robot's own LiDAR-based speed.</p>
+  <div class="viewer">
+    <canvas id="robot" width="840" height="420"></canvas>
+    <div class="controls">
+      <button id="play">Pause</button>
+      <span>time <span id="time" class="speed">0.0</span> s</span>
+      <span>forward speed: model <strong id="pred" class="speed">–</strong> m/s, LiDAR <strong id="true" class="speed">–</strong> m/s</span>
+      <span class="note">drag to rotate</span>
+    </div>
+    <canvas id="chart" width="840" height="160"></canvas>
+  </div>
+
+  <h2>What it does</h2>
+  <p>A fleet of humanoid robots: each one estimates its own speed with LiDAR, but LiDAR can fail and joint sensors
+    can break. This service gives an independent estimate from the body sensors only, so a team can check live
+    robots, see when the two estimates disagree, and analyse recorded runs. One second of sensor data goes in
+    (200 frames of pelvis acceleration and rotation speed, plus angle, speed and torque of 29 joints), the speed
+    forward, sideways and up comes out. When the joint data is missing, a backup model answers from the IMU alone.</p>
+
+  <h2>Results</h2>
+  <p>Mean absolute error in m/s on recordings kept apart from training (whole sessions, never random windows).</p>
+  <table>
+    <tr><th>validation session (familiar robot)</th><th class="num">forward</th><th class="num">sideways</th><th class="num">up</th></tr>
+    <tr><td>baseline: always the average speed</td><td class="num">0.168</td><td class="num">0.035</td><td class="num">0.025</td></tr>
+    <tr><td>IMU only (backup model)</td><td class="num">0.053</td><td class="num">0.027</td><td class="num">0.024</td></tr>
+    <tr><td>IMU + joints</td><td class="num">0.040</td><td class="num">0.026</td><td class="num">0.020</td></tr>
+  </table>
+  <table>
+    <tr><th>final test, error of the speed vector (m/s)</th><th class="num">baseline</th><th class="num">IMU only</th><th class="num">IMU + joints</th></tr>
+    <tr><td>robot 11083, never seen in training (3 walking recordings)</td><td class="num">0.542</td><td class="num">0.230</td><td class="num">0.143</td></tr>
+    <tr><td>the paper's test clip (a familiar robot)</td><td class="num">0.429</td><td class="num">0.134</td><td class="num">0.061</td></tr>
+  </table>
+  <p class="note">The paper reports 0.096 for its supervised network on the same clip; not comparable, because here
+    the target is the average speed over a one-second window and the evaluation is per window.</p>
+
+  <h2>Three things I learned</h2>
+  <p><strong>A new robot costs a factor of two.</strong> On a unit the model never saw, the error is 2.3 times
+    higher than on a familiar robot, but still almost four times better than the baseline. The joints matter
+    more there: without them the error nearly doubles. (Robot 11083 only walks, so "new robot" and "walking
+    only" are mixed in this number.)</p>
+  <p><strong>The legs carry the speed information.</strong> Pelvis IMU alone 0.053 m/s, plus the legs 0.046,
+    plus legs and waist 0.041, everything 0.040. Adding only the arms makes it worse (0.080): arm motion says
+    little about speed and the model overfits to it. About ten minutes of labelled recording already gets most
+    of the accuracy (0.067); an hour gets 0.040.</p>
+  <p><strong>Drift monitoring without labels mostly measures what the robot did that hour.</strong> Comparing
+    an hour of live requests with the training distribution (PSI over the 140 features) gives 0.7 for a moving
+    robot, 2.8 for a robot that mostly stands still, and 11 for random fake sensor data. So the alert threshold
+    sits at 5 and catches sensor garbage or a very different robot, not subtle shifts; the live error against
+    the robot's own LiDAR speed is the fine signal.</p>
+
+  <h2>How it is built</h2>
+<pre>
+robots upload recordings        daily training pipeline (Airflow)
+data/landing/&lt;clip&gt;/   --->  ingest -> features (Polars) -> train -> publish to acceptance -> acceptance check
+                                                                           |  make promote (rolling update)
+robot sends 1 s of sensors ---> FastAPI pods on Kubernetes (kind, 2 replicas) &lt;-+   same feature code
+         &lt;--- speed          /predict  /health  /metrics
+                                     |
+                           Prometheus -> Alertmanager, Grafana;  hourly drift check and batch scoring (Airflow)
+</pre>
+  <p>Python, pytest, Polars, scikit-learn, Docker and Docker Compose, Airflow, FastAPI, Kubernetes (kind),
+    Prometheus with Alertmanager, Grafana. A candidate model is published only if it beats the baseline and the
+    live model; production gets it through a rolling update (278 health checks during a rollout, 0 failures).
+    Twenty robots sending one request per second: p95 of 67 ms from inside the cluster. A chaos monkey kills a
+    random pod every ten seconds and 99.7 % of the requests still succeed.</p>
+
+  <footer>
+    <p>Data: Humanoid (Unitree G1) Inertial Odometry Dataset, <code>Open-IO/humanoid-g1-odometry</code>,
+      released with Qiu et al., "SSIO: Self-Supervised Inertial Odometry", arXiv 2610.25988 (2026), licence
+      CC BY 4.0. The figure above uses the recorded body-part positions of one recording, subsampled to 10 Hz.</p>
+    <p>Course project for Engineering ML (University of Amsterdam), December 2026.</p>
+  </footer>
+</main>
+<script src="replay.js"></script>
+</body>
+</html>

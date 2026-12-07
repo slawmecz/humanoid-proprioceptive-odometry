@@ -111,10 +111,10 @@ store and rolls the production pods one by one. Nothing goes to production on it
 
 ## Running it
 
-Needs Docker, kind, kubectl, make and Python 3.12. On Windows use WSL.
+Needs Docker, kind, kubectl, make and Python 3.12 with venv. On Windows use WSL.
 
 ```
-make setup            # python venv with the requirements
+make setup            # python venv with the requirements (make setup PYTHON=python3.12 if python3 is another version)
 make test             # unit tests with coverage
 make download         # the dataset from hugging face (847 MB) into data/raw
 make build            # the two images: g1speed (api, batch, tests) and g1speed-airflow

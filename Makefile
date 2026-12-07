@@ -1,9 +1,10 @@
+PYTHON ?= python3          # the interpreter that makes the venv, e.g. make setup PYTHON=python3.12
 PY ?= .venv/bin/python
 export PYTHONPATH = src
 export APP_ENV ?= dev
 
 setup:
-	python3 -m venv .venv
+	$(PYTHON) -m venv .venv
 	$(PY) -m pip install -q -r requirements.txt -r requirements-api.txt -r requirements-dev.txt
 
 test:
