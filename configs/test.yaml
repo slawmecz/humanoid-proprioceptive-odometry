@@ -9,7 +9,6 @@ window_frames: 20
 stride_frames: 10
 max_gap_ms: 50
 
-validation_sessions: ["robot2_walk_day1"]
 test_prefixes: ["robot3_"]
 
 model_settings:

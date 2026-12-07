@@ -1,6 +1,7 @@
 # experiment: how much labelled recording does the model need?
-# train on a growing number of development clips (in time order) and check the validation
-# sessions every time. the test robot stays out, as always
+# the 7 cross-validation folds stay the same, only the training side shrinks: every training
+# recording keeps its first 5 %, 10 %, ... of windows, so the mix of motions stays the same and
+# the held-out sessions never change. the test robot stays out, as always
 # usage: python experiments/learning_curve.py
 import json
 from pathlib import Path
@@ -13,25 +14,39 @@ from g1speed.settings import load_settings
 
 RESULTS = Path("experiments/results")
 FRAMES_PER_MINUTE = 200 * 60
+FRACTIONS = [0.05, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0]
+
+
+def first_part_of_every_clip(table, fraction):
+    # keep the first windows of each recording, in time order
+    kept = []
+    for clip in table["clip"].unique().to_list():
+        rows = table.filter(pl.col("clip") == clip).sort("end_frame")
+        kept.append(rows.head(max(1, int(rows.height * fraction))))
+    return pl.concat(kept)
 
 
 def main():
     settings = load_settings()
-    table = train.load_features(settings)
-    train_table, val_table = train.split_train_validation(table, settings)
-    clips = sorted(train_table["clip"].unique().to_list())
+    dev = train.development_data(train.load_features(settings), settings)
     cols = features.feature_names()
-    x_val, y_val = val_table.select(cols).to_numpy(), val_table.select(train.TARGETS).to_numpy()
+    setting = settings["model_settings"][1]
     curve = []
-    for n in range(1, len(clips) + 1):
-        part = train_table.filter(pl.col("clip").is_in(clips[:n]))
-        minutes = part.height * settings["stride_frames"] / FRAMES_PER_MINUTE
-        models = train.fit_models(
-            part.select(cols).to_numpy(), part.select(train.TARGETS).to_numpy(), settings["model_settings"][1]
+    for fraction in FRACTIONS:
+        per_session, minutes = [], []
+        for _, part, held_out in train.leave_one_session_out(dev):
+            small = first_part_of_every_clip(part, fraction)
+            minutes.append(small.height * settings["stride_frames"] / FRAMES_PER_MINUTE)
+            models = train.fit_models(
+                small.select(cols).to_numpy(), small.select(train.TARGETS).to_numpy(), setting
+            )
+            pred = train.predict(models, held_out.select(cols).to_numpy())
+            per_session.append(train.mae_per_axis(held_out.select(train.TARGETS).to_numpy(), pred))
+        mae = np.mean(per_session, axis=0).tolist()
+        curve.append({"fraction": fraction, "minutes": round(float(np.mean(minutes)), 1), "mae": mae})
+        print(
+            f"{fraction:5.0%} of every recording = {np.mean(minutes):5.1f} min of training data -> mae {np.round(mae, 3)}"
         )
-        mae = train.mae_per_axis(y_val, train.predict(models, x_val))
-        curve.append({"clips": n, "minutes": round(minutes, 1), "mae": mae, "mae_mean": float(np.mean(mae))})
-        print(f"{n:2d} clips, {minutes:6.1f} min of data -> validation mae {np.round(mae, 3)}")
     RESULTS.mkdir(parents=True, exist_ok=True)
     (RESULTS / "learning_curve.json").write_text(json.dumps(curve, indent=1))
 

@@ -13,7 +13,6 @@ SETTINGS = {
     "window_frames": 10,
     "stride_frames": 5,
     "max_gap_ms": 50,
-    "validation_sessions": ["robot2_walk_day1"],
     "test_prefixes": ["robot3_"],
     "model_settings": [{"learning_rate": 0.1, "max_depth": 2}, {"learning_rate": 0.3, "max_depth": 2}],
 }
@@ -87,28 +86,43 @@ def test_training_writes_a_candidate_with_all_files(tmp_path):
     assert (folder / "model_full.joblib").exists() and (folder / "model_imu.joblib").exists()
     assert len(metrics["mae_full"]) == 3 and len(metrics["tried"]) == 2
     assert all(not c.startswith("robot3_") for c in metrics["train_clips"])  # test robot kept out
-    assert metrics["validation_windows"] > 0
+    assert metrics["sessions"] == ["robot1_walk_day1", "robot2_walk_day1"]
+    assert set(metrics["mae_full_per_session"]) == set(metrics["sessions"])
     stats = json.loads((folder / "stats.json").read_text())
     assert len(stats["acc_x_mean"]) == train.PSI_BINS + 1
     assert publish.candidate_dir(settings) == folder
 
 
-def test_split_keeps_test_robot_out_and_validation_apart():
+def test_development_data_keeps_the_test_robot_out():
     table = pl.DataFrame(
         {
             "clip": ["robot1_a", "robot2_b", "robot3_c"],
             "session": ["robot1_walk_day1", "robot2_walk_day1", "robot3_walk_day2"],
         }
     )
-    tr, val = train.split_train_validation(table, SETTINGS)
-    assert tr["clip"].to_list() == ["robot1_a"] and val["clip"].to_list() == ["robot2_b"]
+    assert train.development_data(table, SETTINGS)["clip"].to_list() == ["robot1_a", "robot2_b"]
+
+
+def test_leave_one_session_out_holds_out_whole_sessions():
+    table = pl.DataFrame({"clip": ["a", "b", "c"], "session": ["s1", "s1", "s2"]})
+    folds = list(train.leave_one_session_out(table))
+    assert [f[0] for f in folds] == ["s1", "s2"]
+    assert folds[0][1]["clip"].to_list() == ["c"] and folds[0][2]["clip"].to_list() == ["a", "b"]
 
 
 def test_mae_and_baseline_are_plain_means():
     y, pred = np.array([[0.0, 0.0, 0.0], [2.0, 4.0, 6.0]]), np.zeros((2, 3))
     assert train.mae_per_axis(y, pred) == [1.0, 2.0, 3.0]
-    table = pl.DataFrame({"vel_x": [0.0, 2.0], "vel_y": [0.0, 4.0], "vel_z": [0.0, 6.0]})
-    assert train.baseline_mae(table, table) == [1.0, 2.0, 3.0]
+    # two sessions, the baseline for each is the mean of the other one
+    dev = pl.DataFrame(
+        {
+            "session": ["s1", "s1", "s2", "s2"],
+            "vel_x": [0.0, 2.0, 1.0, 1.0],
+            "vel_y": [0.0, 0.0, 0.0, 0.0],
+            "vel_z": [0.0, 0.0, 0.0, 0.0],
+        }
+    )
+    assert train.baseline_mae(dev) == [0.5, 0.0, 0.0]
 
 
 def fake_candidate(folder, version, mae_full, mae_baseline):

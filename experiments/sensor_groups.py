@@ -35,8 +35,7 @@ def main():
     settings = load_settings()
     order_check = check_joint_order(settings)
     table = train.load_features(settings)
-    train_table, val_table = train.split_train_validation(table, settings)
-    y_train, y_val = train_table.select(train.TARGETS).to_numpy(), val_table.select(train.TARGETS).to_numpy()
+    dev = train.development_data(table, settings)
     imu = features.feature_names(with_joints=False)
     variants = {
         "pelvis imu only": imu,
@@ -48,10 +47,9 @@ def main():
     }
     results = {"joint_speed_while_walking": order_check}
     for name, cols in variants.items():
-        models = train.fit_models(train_table.select(cols).to_numpy(), y_train, settings["model_settings"][1])
-        mae = train.mae_per_axis(y_val, train.predict(models, val_table.select(cols).to_numpy()))
+        mae, _ = train.cross_validate(dev, cols, settings["model_settings"][1])
         results[name] = {"features": len(cols), "mae": mae}
-        print(f"{name:22s} {len(cols):3d} features -> validation mae {np.round(mae, 3)}")
+        print(f"{name:22s} {len(cols):3d} features -> cross-validation mae {np.round(mae, 3)}")
     RESULTS.mkdir(parents=True, exist_ok=True)
     (RESULTS / "sensor_groups.json").write_text(json.dumps(results, indent=1))
 

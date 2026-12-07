@@ -12,7 +12,6 @@ window_frames: 200
 stride_frames: 100
 max_gap_ms: 50
 
-validation_sessions: ["10871_humanoid_20260505"]
 test_prefixes: ["11083_", "10871_humanoid_20260520_223451"]
 
 model_settings:

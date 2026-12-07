@@ -25,19 +25,25 @@ def load_features(settings):
     return pl.concat([pl.read_parquet(f) for f in files])
 
 
-def split_train_validation(table, settings):
-    # the test robot never goes in. validation = whole sessions, never random windows
+def development_data(table, settings):
+    # everything except the test recordings. the test robot never goes into training or selection
     is_test = pl.any_horizontal([pl.col("clip").str.starts_with(p) for p in settings["test_prefixes"]])
-    is_val = pl.col("session").is_in(settings["validation_sessions"])
-    usable = table.filter(~is_test)
-    return usable.filter(~is_val), usable.filter(is_val)
+    return table.filter(~is_test)
 
 
-def fit_models(x, y, setting):
+def leave_one_session_out(dev):
+    # cross-validation folds: hold out one whole recording session at a time, never random windows,
+    # because neighbouring windows overlap and look almost the same
+    for session in sorted(dev["session"].unique().to_list()):
+        held_out = pl.col("session") == session
+        yield session, dev.filter(~held_out), dev.filter(held_out)
+
+
+def fit_models(x, y, setting, seed=0):
     # one small model per direction (forward, sideways, up)
     models = []
     for axis in range(len(TARGETS)):
-        model = HistGradientBoostingRegressor(random_state=0, **setting)
+        model = HistGradientBoostingRegressor(random_state=seed, **setting)
         models.append(model.fit(x, y[:, axis]))
     return models
 
@@ -50,25 +56,44 @@ def mae_per_axis(y, pred):
     return np.abs(y - pred).mean(axis=0).tolist()
 
 
-def select_models(train, val, feature_cols, settings_list):
-    # try every setting, keep the one with the lowest mean error on the validation recordings
-    x_train, y_train = train.select(feature_cols).to_numpy(), train.select(TARGETS).to_numpy()
-    x_val, y_val = val.select(feature_cols).to_numpy(), val.select(TARGETS).to_numpy()
+def cross_validate(dev, feature_cols, setting, seed=0):
+    # error of one setting: fit on all sessions but one, score the held-out one, repeat for every
+    # session. returns the mean over the sessions (every session counts the same) and the per-session errors
+    per_session = {}
+    for session, train, held_out in leave_one_session_out(dev):
+        models = fit_models(
+            train.select(feature_cols).to_numpy(), train.select(TARGETS).to_numpy(), setting, seed
+        )
+        per_session[session] = mae_per_axis(
+            held_out.select(TARGETS).to_numpy(), predict(models, held_out.select(feature_cols).to_numpy())
+        )
+    return np.mean(list(per_session.values()), axis=0).tolist(), per_session
+
+
+def select_models(dev, feature_cols, settings_list):
+    # try every setting with cross-validation, keep the best one and refit it on all development data
     tried, best = [], None
     for setting in settings_list:
-        models = fit_models(x_train, y_train, setting)
-        mae = mae_per_axis(y_val, predict(models, x_val))
-        tried.append({"setting": setting, "mae": mae})
-        log.info("setting %s -> validation mae %s", setting, np.round(mae, 3))
+        mae, per_session = cross_validate(dev, feature_cols, setting)
+        tried.append({"setting": setting, "mae": mae, "per_session": per_session})
+        log.info("setting %s -> cross-validation mae %s", setting, np.round(mae, 3))
         if best is None or np.mean(mae) < np.mean(best["mae"]):
-            best = {"setting": setting, "mae": mae, "models": models}
+            best = {"setting": setting, "mae": mae, "per_session": per_session}
+    best["models"] = fit_models(
+        dev.select(feature_cols).to_numpy(), dev.select(TARGETS).to_numpy(), best["setting"]
+    )
     return best, tried
 
 
-def baseline_mae(train, val):
-    # the simplest guess: always the average speed of the training data
-    mean = train.select(TARGETS).to_numpy().mean(axis=0)
-    return mae_per_axis(val.select(TARGETS).to_numpy(), np.tile(mean, (val.height, 1)))
+def baseline_mae(dev):
+    # the simplest guess: always the average speed of the training sessions, scored the same way
+    per_session = []
+    for _, train, held_out in leave_one_session_out(dev):
+        mean = train.select(TARGETS).to_numpy().mean(axis=0)
+        per_session.append(
+            mae_per_axis(held_out.select(TARGETS).to_numpy(), np.tile(mean, (held_out.height, 1)))
+        )
+    return np.mean(per_session, axis=0).tolist()
 
 
 def bin_edges(table, cols):
@@ -97,27 +122,28 @@ def save_candidate(folder, best_full, best_imu, stats, metrics, settings):
 
 
 def train_main(settings):
-    table = load_features(settings)
-    train, val = split_train_validation(table, settings)
-    log.info("train windows %d, validation windows %d", train.height, val.height)
+    dev = development_data(load_features(settings), settings)
+    sessions = sorted(dev["session"].unique().to_list())
+    log.info("development windows %d in %d sessions", dev.height, len(sessions))
     full_cols, imu_cols = features.feature_names(), features.feature_names(with_joints=False)
-    best_full, tried = select_models(train, val, full_cols, settings["model_settings"])
-    best_imu, _ = select_models(train, val, imu_cols, [best_full["setting"]])
+    best_full, tried = select_models(dev, full_cols, settings["model_settings"])
+    best_imu, _ = select_models(dev, imu_cols, [best_full["setting"]])
     pred_cols = [f"pred_{t}" for t in TARGETS]
-    preds = predict(best_full["models"], train.select(full_cols).to_numpy())
-    with_preds = train.with_columns([pl.Series(c, preds[:, i]) for i, c in enumerate(pred_cols)])
+    preds = predict(best_full["models"], dev.select(full_cols).to_numpy())
+    with_preds = dev.with_columns([pl.Series(c, preds[:, i]) for i, c in enumerate(pred_cols)])
     stats = bin_edges(with_preds, full_cols + pred_cols)
     version = datetime.now().strftime("%Y%m%d_%H%M%S")
     metrics = {
         "version": version,
         "setting": best_full["setting"],
         "mae_full": best_full["mae"],
+        "mae_full_per_session": best_full["per_session"],
         "mae_imu": best_imu["mae"],
-        "mae_baseline": baseline_mae(train, val),
+        "mae_baseline": baseline_mae(dev),
         "tried": tried,
-        "train_windows": train.height,
-        "validation_windows": val.height,
-        "train_clips": sorted(train["clip"].unique().to_list()),
+        "train_windows": dev.height,
+        "sessions": sessions,
+        "train_clips": sorted(dev["clip"].unique().to_list()),
     }
     folder = Path(settings["work_dir"]) / "models" / "candidate" / version
     save_candidate(folder, best_full, best_imu, stats, metrics, settings)

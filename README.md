@@ -139,13 +139,21 @@ make cluster-down; make stack-down
 
 ## Results
 
-Validation recordings (session 10871_20260505, 348 windows), mean absolute error in m/s:
+Model selection and all development numbers use leave-one-session-out cross-validation: the 28
+development recordings form 7 sessions (robot, motion type and day), each is held out once while
+the model trains on the other six. Mean absolute error in m/s, averaged over the 7 held-out sessions:
 
 | model                      | forward | sideways | up    |
 |----------------------------|---------|----------|-------|
-| baseline (average speed)   | 0.168   | 0.035    | 0.025 |
-| IMU only (backup model)    | 0.053   | 0.027    | 0.024 |
-| IMU + joints               | 0.040   | 0.026    | 0.020 |
+| baseline (average speed)   | 0.263   | 0.051    | 0.032 |
+| IMU only (backup model)    | 0.197   | 0.053    | 0.037 |
+| IMU + joints               | 0.143   | 0.053    | 0.035 |
+
+The average hides a big spread between sessions. Forward error of the IMU + joints model per
+held-out session: general motions 5 May 0.040, navigation 0.070, combo 0.087, sprint 0.121, kick
+0.133, general motions 20 May 0.181 (that session is 57 % of the data, so the model trained on
+little), dance 0.368. Within familiar motions the model is good; a motion type it has never seen
+costs a factor of three or more, and dance is the hardest.
 
 Load test from inside the cluster, 20 robots at one request per second for 30 s: p50 36 ms,
 p95 67 ms, max 187 ms, no failed request. Training takes about 30 s inside Airflow.
@@ -203,6 +211,22 @@ the paper's training split, so that column is unseen only for this project's mod
   moving parts and no socket permissions on the machine that runs it.
 - Grafana, Alertmanager and the Pushgateway stay in Docker Compose next to the cluster, which is a
   local simplification; in a real setup they would run in Kubernetes too.
+
+## Known limitations
+
+Written down on purpose, so the shortcuts are visible instead of hidden:
+
+- Grafana, Alertmanager, the Pushgateway and Airflow run in Docker Compose next to the cluster.
+  In a real deployment they would run in Kubernetes too.
+- The model store is a folder mounted into the cluster node. A real system would use object
+  storage or a model registry.
+- The API has no authentication and no rate limit.
+- One cluster node, one Airflow process (standalone mode), no backups.
+- The drift check compares one hour of traffic with the whole training set, which mostly reflects
+  the motion mix of that hour (see Monitoring). Subtle drift needs labels or a different signal.
+- The model predicts the average speed of one second, not the speed at every instant, so it is
+  not a replacement for the odometry that runs on the robot.
+- The dataset has three robots; "new robot" is one robot that only walks.
 
 ## Layout
 

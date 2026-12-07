@@ -1,0 +1,117 @@
+# experiment: the model predicts the average speed of a 1-second window, the paper's metric wants
+# the speed at every instant. how much do we lose, and does another window design do better?
+# variants: the target (average of the window, or the speed at its last frame), the window length
+# and step, and extra "timing" features (the last quarter second next to the whole window).
+# scored with leave-one-session-out cross-validation and the paper's metric (error of the speed
+# vector per sample): every window's prediction is given to the samples it is the newest for
+# usage: python experiments/target_variants.py
+import json
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+
+from g1speed import data, features, train
+from g1speed.settings import load_settings
+
+RESULTS = Path("experiments/results")
+VARIANTS = {
+    "1 s window, target = window average (the pipeline)": dict(
+        window=200, stride=100, target="mean", timing=False
+    ),
+    "1 s window, target = speed at the last frame": dict(window=200, stride=100, target="last", timing=False),
+    "1 s window, last-frame target, timing features": dict(
+        window=200, stride=100, target="last", timing=True
+    ),
+    "0.5 s window every 0.1 s, last-frame target": dict(window=100, stride=20, target="last", timing=False),
+    "0.5 s window every 0.1 s, last-frame target, timing": dict(
+        window=100, stride=20, target="last", timing=True
+    ),
+}
+TAIL = 50  # frames of the last quarter second
+
+
+def timing_aggregations(frames):
+    # the same statistics but only over the newest frames of the window
+    aggs = []
+    for col in features.IMU_COLS:
+        aggs += [
+            pl.col(col).tail(TAIL).mean().alias(f"{col}_tailmean"),
+            pl.col(col).tail(TAIL).std().alias(f"{col}_tailstd"),
+        ]
+    for j in range(features.N_JOINTS):
+        aggs += [
+            pl.col(f"q_{j}").tail(TAIL).mean().alias(f"q_{j}_tailmean"),
+            pl.col(f"dq_{j}").tail(TAIL).mean().alias(f"dq_{j}_tailmean"),
+        ]
+    return aggs
+
+
+def windows_of(clip, variant):
+    frames = features.frames_table(clip["imu"], clip["joints"], clip["velocity"], clip["time_ns"])
+    aggs = features.window_aggregations(frames)
+    aggs += [pl.col(c).last().alias(f"{c}_last") for c in features.VEL_COLS]
+    if variant["timing"]:
+        aggs += timing_aggregations(frames)
+    copies = variant["window"] // variant["stride"]
+    stacked = pl.concat(
+        [frames.with_columns(window=pl.col("frame") // variant["stride"] - k) for k in range(copies)]
+    )
+    table = stacked.filter(pl.col("window") >= 0).group_by("window").agg(aggs).sort("window")
+    return table.filter((pl.col("n_frames") == variant["window"]) & (pl.col("gap_ms") <= 50))
+
+
+def per_sample_errors(table, preds, clip, stride):
+    errors = []
+    for end, pred in zip(table["end_frame"].to_list(), preds):
+        true = clip["velocity"][end - stride + 1 : end + 1]
+        errors.append(np.linalg.norm(true - pred, axis=1))
+    return np.concatenate(errors)
+
+
+def main():
+    settings = load_settings()
+    clips = {
+        c.name: data.load_clip(c)
+        for c in sorted(Path(settings["data_dir"]).iterdir())
+        if (c / "spec.json").exists() and not any(c.name.startswith(p) for p in settings["test_prefixes"])
+    }
+    sessions = {name: "_".join(name.split("_")[:3]) for name in clips}
+    results = {}
+    for label, variant in VARIANTS.items():
+        tables = {name: windows_of(clip, variant) for name, clip in clips.items()}
+        cols = [
+            c
+            for c in next(iter(tables.values())).columns
+            if c not in ("window", "end_frame", "gap_ms", "n_frames") and not c.startswith("vel_")
+        ]
+        target = [f"{c}_last" if variant["target"] == "last" else c for c in features.VEL_COLS]
+        fold_errors = []
+        for session in sorted(set(sessions.values())):
+            train_names = [n for n in clips if sessions[n] != session]
+            held = [n for n in clips if sessions[n] == session]
+            x = np.vstack([tables[n].select(cols).to_numpy() for n in train_names])
+            y = np.vstack([tables[n].select(target).to_numpy() for n in train_names])
+            models = train.fit_models(x, y, settings["model_settings"][1])
+            errors = [
+                per_sample_errors(
+                    tables[n],
+                    train.predict(models, tables[n].select(cols).to_numpy()),
+                    clips[n],
+                    variant["stride"],
+                )
+                for n in held
+            ]
+            fold_errors.append(float(np.concatenate(errors).mean()))
+        results[label] = {
+            "per_sample_ave": float(np.mean(fold_errors)),
+            "per_session": fold_errors,
+            "features": len(cols),
+        }
+        print(f"{label:55s} per-sample AVE {np.mean(fold_errors):.3f}  ({len(cols)} features)")
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    (RESULTS / "target_variants.json").write_text(json.dumps(results, indent=1))
+
+
+if __name__ == "__main__":
+    main()

@@ -10,11 +10,10 @@ window_frames: 200
 stride_frames: 100
 max_gap_ms: 50                 # a window with a bigger hole between two samples is dropped
 
-# whole recordings are kept apart, never random windows (neighbour windows look the same)
-validation_sessions: ["10871_humanoid_20260505"]
+# model selection = leave-one-session-out cross-validation over the development recordings
 test_prefixes: ["11083_", "10871_humanoid_20260520_223451"]   # never used for training
 
-# settings tried for the gradient boosting model, the best one on validation wins
+# settings tried for the gradient boosting model, the best one in cross-validation wins
 model_settings:
   - {learning_rate: 0.1, max_depth: null}
   - {learning_rate: 0.05, max_depth: null}

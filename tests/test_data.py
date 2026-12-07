@@ -38,11 +38,12 @@ def test_good_clip_has_no_problems(tmp_path):
 
 def test_broken_clip_lists_every_problem(tmp_path):
     clip = data.load_clip(write_clip(tmp_path / "a_walk_1", n_frames=5))
-    clip["joints"] = clip["joints"][:4]
+    clip["joints"] = clip["joints"][:4, :12]  # too short and only 12 joints
     clip["imu"][0, 0] = np.nan
     clip["time_ns"][2] = 0
     problems = data.check_clip(clip)
     assert "arrays have different lengths" in problems
+    assert "joints are not 29 x 3" in problems
     assert "non finite sensor values" in problems
     assert "time goes backwards" in problems
 
