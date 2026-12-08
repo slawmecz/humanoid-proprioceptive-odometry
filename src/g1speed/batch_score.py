@@ -27,6 +27,10 @@ def score_clip(model, clip_dir, settings):
 
 
 def batch_score(settings):
+    if model_store.current_version(settings["model_store"]) is None:
+        # the nightly scoring can run before the first model was ever published, that is not an error
+        log.info("no live model yet, nothing to score")
+        return 0
     model = model_store.load_model(settings["model_store"])
     out_dir = scores_dir(settings)
     out_dir.mkdir(parents=True, exist_ok=True)

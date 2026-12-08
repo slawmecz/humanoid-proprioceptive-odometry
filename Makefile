@@ -38,7 +38,8 @@ build:
 
 # the batch side and the monitoring tools outside kubernetes
 stack-up:
-	docker compose -f infra/compose.yaml up -d --wait
+	mkdir -p work data/landing    # before compose: a mounted folder that does not exist yet is made by docker as root
+	AIRFLOW_UID=$$(id -u) docker compose -f infra/compose.yaml up -d --wait
 
 stack-down:
 	docker compose -f infra/compose.yaml down
@@ -72,6 +73,10 @@ deploy-prod:
 load-test:
 	kubectl -n prod run load-test --rm -i --restart=Never --image=g1speed:latest --image-pull-policy=IfNotPresent \
 		-- python scripts/load_test.py http://speed-api:8000 20 30
+
+# one robot talking to the production api, e.g. make replay CLIP=data/landing/10871_humanoid_20260505_172431
+replay:
+	$(PY) scripts/replay.py $(CLIP) http://localhost:8080 20
 
 # the accepted model goes to production: copy it to the prod store, then roll the pods one by one
 # (the first time this also creates the prod deployment)

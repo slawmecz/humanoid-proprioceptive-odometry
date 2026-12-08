@@ -83,3 +83,11 @@ def test_drift_check_without_requests_pushes_only_the_zero_count(tmp_path, monke
     assert drift.drift_check(settings) is None
     names = [m.name for m in pushed[0].collect()]
     assert names == ["g1speed_drift_live_requests"]
+
+
+def test_drift_check_without_a_model_does_nothing(tmp_path, monkeypatch):
+    settings = make_settings(tmp_path)  # empty model store: the first training did not run yet
+    pushed = []
+    monkeypatch.setattr(drift, "push_to_gateway", lambda url, job, registry: pushed.append(job))
+    assert drift.drift_check(settings) is None
+    assert pushed == []

@@ -18,7 +18,7 @@ https://slawmecz.github.io/humanoid-proprioceptive-odometry/
 | training pipeline (batch) | Airflow, three DAGs: training, batch scoring, drift check                   |
 | serving (HTTP API)        | FastAPI on Kubernetes (kind), 2 replicas, rolling updates                   |
 | environments              | dev, test, acc, prod, one config file each                                  |
-| tests                     | pytest, 59 tests, 100 % coverage; integration test in Docker Compose        |
+| tests                     | pytest, 62 tests, 100 % coverage; integration test in Docker Compose        |
 | monitoring                | Prometheus, Alertmanager (9 rules), Grafana dashboard                       |
 | containers                | Docker, two images, Docker Compose for the integration test and the stack   |
 
@@ -43,7 +43,7 @@ make download         # the dataset from hugging face into data/raw
 make stack-up         # airflow (localhost:4242), pushgateway, alertmanager (9093), grafana (3000)
 make cluster-up       # kind cluster with prometheus (9090), namespaces acc and prod
 make load-image       # the api image into the cluster
-make arrive           # four recordings "arrive" in data/landing (run it again for more)
+make arrive           # four recordings "arrive" in data/landing, one per session (run it again for more)
 ```
 
 Then trigger `g1speed_training` in Airflow at localhost:4242 (or `APP_ENV=acc make pipeline`, the
@@ -53,8 +53,8 @@ same four steps on the laptop), and:
 make deploy-acc       # api pods in acc, localhost:8081
 make promote          # accepted model -> production store, prod pods rolled one by one (localhost:8080)
 make load-test        # 20 robots for 30 seconds, from inside the cluster
-sh scripts/chaos_monkey.sh prod 10                                        # kills a prod pod every 10 s
-.venv/bin/python scripts/replay.py data/landing/<clip> http://localhost:8080 20   # one robot talking to the api
+sh scripts/chaos_monkey.sh prod 10            # kills a prod pod every 10 s
+make replay CLIP=data/landing/<clip>          # one robot talking to the api, 20 windows per second
 make cluster-down; make stack-down
 ```
 

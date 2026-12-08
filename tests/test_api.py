@@ -124,3 +124,7 @@ def test_empty_clip_scores_nothing(served, tmp_path):
     model = model_store.load_model(settings["model_store"])
     clip = write_clip(tmp_path / "landing" / "robot1_walk_day1_0", n_frames=0)
     assert batch_score.score_clip(model, clip, settings).height == 0
+
+
+def test_batch_score_without_a_model_scores_nothing(tmp_path):
+    assert batch_score.batch_score(make_settings(tmp_path)) == 0

@@ -60,7 +60,12 @@ def push_scores(scores, gateway_url, env):
 
 
 def drift_check(settings):
-    stats = json.loads((model_store.current_dir(settings["model_store"]) / "stats.json").read_text())
+    live = model_store.current_dir(settings["model_store"])
+    if live is None:
+        # the hourly check can run before the first model was ever published, that is not an error
+        log.info("no live model yet, nothing to check")
+        return None
+    stats = json.loads((live / "stats.json").read_text())
     records = recent_records(Path(settings["work_dir"]) / "requests")
     if not records:
         # push only the count: the pushgateway then drops the old psi values instead of showing stale ones
