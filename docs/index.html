@@ -31,6 +31,9 @@
   .diagram .box rect { fill: var(--bg); stroke: var(--accent); stroke-width: 1.2; }
   .diagram .arrow line, .diagram .arrow polyline { stroke: var(--muted); stroke-width: 1.5; marker-end: url(#arrow); }
   .diagram .label { fill: var(--muted); font-size: 11.5px; }
+  figure { margin: 16px 0; }
+  figure img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+  figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 6px; }
   footer { margin-top: 48px; color: var(--muted); font-size: 0.9rem; }
 </style>
 </head>
@@ -179,6 +182,23 @@
     production through a rolling update: 278 health checks during a rollout, 0 failures. Twenty robots sending one
     request per second: p95 of 67 ms from inside the cluster. With a random pod killed every ten seconds, 99.7 % of
     the requests still succeed because the client retries.</p>
+
+  <h2>Monitoring</h2>
+  <p>Prometheus runs inside the cluster and scrapes every API pod; the pipelines push their numbers to a
+    Pushgateway. The Grafana dashboard has a system row (pods up, live model version, requests per pod, p95
+    response time against the 200 ms limit, error rate, failed pipeline runs), a data row (share of requests
+    without joint data, drift of the live data against the training set, input spread) and a model row
+    (predicted speed, live error against the LiDAR speed, predicted speed while standing still). Nine alert
+    rules go to Alertmanager.</p>
+  <figure>
+    <img src="img/grafana.jpg" alt="Grafana dashboard: system and data rows during a replay of 20 robots" loading="lazy">
+    <figcaption>Grafana during a replay: two production pods, one model version live, p95 under 80 ms, drift PSI
+      of the live features well under the warning line at 5.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/airflow.jpg" alt="Airflow with the three DAGs: batch scoring, drift check, training" loading="lazy">
+    <figcaption>The three Airflow DAGs: nightly training, batch scoring at 04:00, drift check every hour.</figcaption>
+  </figure>
 
   <footer>
     <p>Data: Humanoid (Unitree G1) Inertial Odometry Dataset, <code>Open-IO/humanoid-g1-odometry</code>,

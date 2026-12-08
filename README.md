@@ -124,7 +124,7 @@ acceptance environment; the answers must be valid numbers and 95 % must come bac
 These four steps are the four tasks of the Airflow DAG `g1speed_training` (`dags/`), scheduled
 every night at 02:00 after the robots uploaded their day, unpaused from deployment. Each task saves
 its output and is retried once, so a failed run reruns only the failed task; a failed run pushes a
-metric and raises an alert. `g1speed_scoring` scores whole recordings at 04:00, `g1speed_monitoring`
+metric and raises an alert. `g1speed_batch_scoring` scores whole recordings at 04:00, `g1speed_drift_check`
 runs the drift check every hour. Airflow runs in Docker Compose with the project code in its own
 image, so no Docker socket is needed.
 
