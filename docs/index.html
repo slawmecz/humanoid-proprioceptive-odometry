@@ -26,6 +26,11 @@
   .controls button { font: inherit; padding: 4px 12px; }
   .speed { font-variant-numeric: tabular-nums; }
   .note { color: var(--muted); font-size: 0.9rem; }
+  .diagram { width: 100%; height: auto; margin: 12px 0; }
+  .diagram .band { fill: var(--card); stroke: var(--line); }
+  .diagram .box rect { fill: var(--bg); stroke: var(--accent); stroke-width: 1.2; }
+  .diagram .arrow line, .diagram .arrow polyline { stroke: var(--muted); stroke-width: 1.5; marker-end: url(#arrow); }
+  .diagram .label { fill: var(--muted); font-size: 11.5px; }
   footer { margin-top: 48px; color: var(--muted); font-size: 0.9rem; }
 </style>
 </head>
@@ -103,15 +108,71 @@
     a very different robot, not subtle shifts; the live error against the robot's own LiDAR speed covers those.</p>
 
   <h2>System</h2>
-<pre>
-robots upload recordings        daily training pipeline (Airflow)
-data/landing/&lt;clip&gt;/   --->  ingest -> features (Polars) -> train -> publish to acceptance -> acceptance check
-                                                                           |  make promote (rolling update)
-robot sends 1 s of sensors ---> FastAPI pods on Kubernetes (kind, 2 replicas) &lt;-+   same feature code
-         &lt;--- speed          /predict  /health  /metrics
-                                     |
-                           Prometheus -> Alertmanager, Grafana;  hourly drift check and batch scoring (Airflow)
-</pre>
+<svg class="diagram" viewBox="0 0 840 470" role="img" aria-label="system diagram">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="var(--muted)"/>
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <!-- training pipeline -->
+    <rect x="230" y="20" width="590" height="90" rx="8" class="band"/>
+    <text x="245" y="40">Training pipeline, Airflow, every night (also batch scoring at 04:00 and an hourly drift check)</text>
+    <g class="box">
+      <rect x="245" y="55" width="80" height="40" rx="6"/><text x="285" y="80" text-anchor="middle">ingest</text>
+      <rect x="339" y="55" width="125" height="40" rx="6"/><text x="401" y="80" text-anchor="middle">features (Polars)</text>
+      <rect x="478" y="55" width="80" height="40" rx="6"/><text x="518" y="80" text-anchor="middle">train</text>
+      <rect x="572" y="55" width="90" height="40" rx="6"/><text x="617" y="80" text-anchor="middle">publish</text>
+      <rect x="676" y="55" width="130" height="40" rx="6"/><text x="741" y="80" text-anchor="middle">acceptance check</text>
+    </g>
+    <g class="arrow">
+      <line x1="325" y1="75" x2="337" y2="75"/><line x1="464" y1="75" x2="476" y2="75"/>
+      <line x1="558" y1="75" x2="570" y2="75"/><line x1="662" y1="75" x2="674" y2="75"/>
+    </g>
+    <!-- model stores -->
+    <g class="box">
+      <rect x="537" y="140" width="160" height="44" rx="6"/><text x="617" y="167" text-anchor="middle">model store, acceptance</text>
+      <rect x="537" y="225" width="160" height="44" rx="6"/><text x="617" y="252" text-anchor="middle">model store, production</text>
+    </g>
+    <g class="arrow">
+      <line x1="617" y1="95" x2="617" y2="138"/>
+      <line x1="617" y1="184" x2="617" y2="223"/>
+      <line x1="617" y1="269" x2="617" y2="298"/>
+    </g>
+    <text x="607" y="209" class="label" text-anchor="end">make promote (rolling update)</text>
+    <!-- robots and api -->
+    <g class="box">
+      <rect x="20" y="300" width="120" height="80" rx="6"/>
+      <text x="80" y="335" text-anchor="middle">robots</text><text x="80" y="355" text-anchor="middle" class="label">simulated, replay.py</text>
+      <rect x="230" y="300" width="470" height="80" rx="6"/>
+      <text x="465" y="327" text-anchor="middle">API, FastAPI on Kubernetes (kind)</text>
+      <text x="465" y="347" text-anchor="middle" class="label">2 pods, probes, rolling update, same feature code as training</text>
+      <text x="465" y="367" text-anchor="middle" class="label">/predict  /health  /metrics</text>
+    </g>
+    <g class="arrow">
+      <polyline points="80,300 80,75 243,75" fill="none"/>
+      <line x1="140" y1="330" x2="228" y2="330"/>
+      <line x1="228" y1="355" x2="140" y2="355"/>
+    </g>
+    <text x="90" y="190" class="label">recordings</text>
+    <text x="184" y="322" class="label" text-anchor="middle">1 s of sensors</text>
+    <text x="184" y="371" class="label" text-anchor="middle">speed</text>
+    <!-- monitoring -->
+    <g class="box">
+      <rect x="740" y="300" width="80" height="80" rx="6"/><text x="780" y="345" text-anchor="middle">Prometheus</text>
+      <rect x="740" y="150" width="80" height="44" rx="6"/><text x="780" y="177" text-anchor="middle">Pushgateway</text>
+      <rect x="600" y="420" width="110" height="36" rx="6"/><text x="655" y="443" text-anchor="middle">Alertmanager</text>
+      <rect x="740" y="420" width="80" height="36" rx="6"/><text x="780" y="443" text-anchor="middle">Grafana</text>
+    </g>
+    <g class="arrow">
+      <line x1="700" y1="340" x2="738" y2="340"/>
+      <line x1="780" y1="110" x2="780" y2="148"/>
+      <line x1="780" y1="194" x2="780" y2="298"/>
+      <line x1="780" y1="380" x2="780" y2="418"/>
+      <line x1="760" y1="380" x2="680" y2="418"/>
+    </g>
+  </g>
+</svg>
   <p>Python, pytest (59 tests, 100 % coverage), Polars, scikit-learn, Docker and Docker Compose, Airflow, FastAPI,
     Kubernetes (kind), Prometheus with Alertmanager, Grafana. Four environments (dev, test, acc, prod) with one
     config file each. A candidate model is published only if it beats the baseline and the live model, and reaches
