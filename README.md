@@ -43,7 +43,7 @@ make download         # the dataset from hugging face into data/raw
 make stack-up         # airflow (localhost:4242), pushgateway, alertmanager (9093), grafana (3000)
 make cluster-up       # kind cluster with prometheus (9090), namespaces acc and prod
 make load-image       # the api image into the cluster
-make arrive           # four recordings "arrive" in data/landing, one per session (run it again for more)
+make arrive           # 12 recordings "arrive" in data/landing, a few per session (run it again for more)
 ```
 
 Then trigger `g1speed_training` in Airflow at localhost:4242 (or `APP_ENV=acc make pipeline`, the
@@ -114,7 +114,9 @@ training run takes under two minutes.
 beats the baseline (always the average speed) and the model that is live now. Both models, the
 feature settings and the training distributions for the drift check are saved in one versioned
 folder, `work/models/<env>/<version>/`; `current.txt` points to the live version and is replaced
-atomically.
+atomically. A refused candidate is not a failure: the publish task and the acceptance check are
+skipped in Airflow and the live model stays. With one recording per session that is what happens,
+the first model needs a few recordings of each motion to beat the baseline.
 
 **Acceptance check** (`src/g1speed/acceptance.py`). Real windows are sent to the API in the
 acceptance environment; the answers must be valid numbers and 95 % must come back in under 200 ms.

@@ -1,6 +1,7 @@
 # this file decides if a candidate model may go live and puts it into a model store
 # acceptance gets it first (publish), production only after that (promote)
 import logging
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -56,4 +57,6 @@ def candidate_dir(settings):
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     settings = load_settings()
-    publish(candidate_dir(settings), settings["model_store"])
+    # exit code 99 makes airflow mark this task and the ones after it as skipped:
+    # a refused candidate is normal, not a failure
+    sys.exit(0 if publish(candidate_dir(settings), settings["model_store"]) else 99)

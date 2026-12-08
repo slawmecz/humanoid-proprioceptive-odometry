@@ -19,8 +19,10 @@ format:
 download:
 	$(PY) -c "from g1speed import data; data.download_raw('data/raw')"
 
+# 12 recordings = a few per session (arrive.py spreads them): with one per session the first model
+# does not beat the baseline in the cross-validation and the publish gate refuses it
 arrive:
-	$(PY) scripts/arrive.py 4
+	$(PY) scripts/arrive.py 12
 
 pipeline:
 	$(PY) -m g1speed.ingest

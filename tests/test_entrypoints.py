@@ -25,8 +25,13 @@ def test_every_task_runs_as_a_script_in_pipeline_order(tmp_path, monkeypatch):
     run_as_script("g1speed.ingest")
     run_as_script("g1speed.featurize")
     run_as_script("g1speed.train")
-    run_as_script("g1speed.publish")
+    with pytest.raises(SystemExit) as stop:
+        run_as_script("g1speed.publish")
+    assert stop.value.code == 0
     assert model_store.current_version(fake_settings["model_store"]) is not None
+    with pytest.raises(SystemExit) as stop:  # the same candidate again: not better, airflow's skip code
+        run_as_script("g1speed.publish")
+    assert stop.value.code == 99
     with pytest.raises(SystemExit) as stop:
         run_as_script("g1speed.acceptance")
     assert stop.value.code == 0
