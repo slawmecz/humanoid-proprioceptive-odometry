@@ -110,7 +110,9 @@
     every instant it pays for the up-and-down inside each step (0.061 per window becomes 0.195 per sample). The
     network reads five seconds of raw samples and outputs a speed for each one. Shorter windows, a last-sample
     target or extra timing features were tried and do not close the gap (0.228 to 0.262 against 0.235 in
-    cross-validation): window statistics plus trees are the limit, a per-sample estimate needs a sequence model.</p>
+    cross-validation), and a five-second window like the paper's is clearly worse (0.348): statistics over a long
+    window describe five seconds of walking, not the instant. Window statistics plus trees are the limit; a
+    per-sample estimate needs a model that reads the sequence.</p>
   <p><strong>Where it is better, or cheaper.</strong> It trains in seconds on a laptop CPU instead of 128 epochs
     on a GPU, needs about twenty minutes of labelled recording, and is explainable: the leg joints carry the
     information, the arms contribute nothing. On the robot it never saw it is on par with the paper's label-free
@@ -212,9 +214,17 @@
     (predicted speed, live error against the LiDAR speed, predicted speed while standing still). Nine alert
     rules go to Alertmanager.</p>
   <figure>
-    <img src="img/grafana.jpg" alt="Grafana dashboard: system and data rows during a replay of 20 robots" loading="lazy">
-    <figcaption>Grafana during a replay: two production pods, one model version live, p95 under 80 ms, drift PSI
-      of the live features well under the warning line at 5.</figcaption>
+    <img src="img/grafana.jpg" alt="Grafana dashboard, system and data rows, fifteen minutes of replayed robots" loading="lazy">
+    <figcaption>System and data rows during fifteen minutes with seven replayed robots: two production pods, one
+      model version live, requests per pod, p95 response time against the 200 ms limit (one short spike while
+      the same laptop was also training a model), 0 % errors, drift PSI of the live features under the warning
+      line at 5.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/grafana_model.jpg" alt="Grafana dashboard, data and model rows" loading="lazy">
+    <figcaption>Model row: predicted forward speed, live error against the robots' LiDAR speed (about 0.035 m/s
+      here, warning at 0.15), and the predicted speed while a robot stands still, per robot (a few mm/s,
+      warning at 0.15).</figcaption>
   </figure>
   <figure>
     <img src="img/airflow.jpg" alt="Airflow with the three DAGs: batch scoring, drift check, training" loading="lazy">

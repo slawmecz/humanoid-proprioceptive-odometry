@@ -1,9 +1,11 @@
 # experiment: the model predicts the average speed of a 1-second window, the paper's metric wants
 # the speed at every instant. how much do we lose, and does another window design do better?
 # variants: the target (average of the window, or the speed at its last frame), the window length
-# and step, and extra "timing" features (the last quarter second next to the whole window).
+# and step, and extra "tail" features (the same statistics over only the newest part of the window,
+# so a long window gives context and the tail gives the instant).
 # scored with leave-one-session-out cross-validation and the paper's metric (error of the speed
-# vector per sample): every window's prediction is given to the samples it is the newest for
+# vector per sample): every window's prediction is given to the samples it is the newest for.
+# variants already in the results file are skipped, delete the file to redo everything
 # usage: python experiments/target_variants.py
 import json
 from pathlib import Path
@@ -17,32 +19,33 @@ from g1speed.settings import load_settings
 RESULTS = Path("experiments/results")
 VARIANTS = {
     "1 s window, target = window average (the pipeline)": dict(
-        window=200, stride=100, target="mean", timing=False
+        window=200, stride=100, target="mean", tails=[]
     ),
-    "1 s window, target = speed at the last frame": dict(window=200, stride=100, target="last", timing=False),
-    "1 s window, last-frame target, timing features": dict(
-        window=200, stride=100, target="last", timing=True
-    ),
-    "0.5 s window every 0.1 s, last-frame target": dict(window=100, stride=20, target="last", timing=False),
+    "1 s window, target = speed at the last frame": dict(window=200, stride=100, target="last", tails=[]),
+    "1 s window, last-frame target, timing features": dict(window=200, stride=100, target="last", tails=[50]),
+    "0.5 s window every 0.1 s, last-frame target": dict(window=100, stride=20, target="last", tails=[]),
     "0.5 s window every 0.1 s, last-frame target, timing": dict(
-        window=100, stride=20, target="last", timing=True
+        window=100, stride=20, target="last", tails=[50]
+    ),
+    "5 s window every 0.25 s, last-frame target": dict(window=1000, stride=50, target="last", tails=[]),
+    "5 s window every 0.25 s, last-frame target, tails 1 s + 0.25 s": dict(
+        window=1000, stride=50, target="last", tails=[200, 50]
     ),
 }
-TAIL = 50  # frames of the last quarter second
 
 
-def timing_aggregations(frames):
-    # the same statistics but only over the newest frames of the window
+def tail_aggregations(frames, tail):
+    # the same statistics but only over the newest `tail` frames of the window
     aggs = []
     for col in features.IMU_COLS:
         aggs += [
-            pl.col(col).tail(TAIL).mean().alias(f"{col}_tailmean"),
-            pl.col(col).tail(TAIL).std().alias(f"{col}_tailstd"),
+            pl.col(col).tail(tail).mean().alias(f"{col}_tail{tail}_mean"),
+            pl.col(col).tail(tail).std().alias(f"{col}_tail{tail}_std"),
         ]
     for j in range(features.N_JOINTS):
         aggs += [
-            pl.col(f"q_{j}").tail(TAIL).mean().alias(f"q_{j}_tailmean"),
-            pl.col(f"dq_{j}").tail(TAIL).mean().alias(f"dq_{j}_tailmean"),
+            pl.col(f"q_{j}").tail(tail).mean().alias(f"q_{j}_tail{tail}_mean"),
+            pl.col(f"dq_{j}").tail(tail).mean().alias(f"dq_{j}_tail{tail}_mean"),
         ]
     return aggs
 
@@ -51,8 +54,8 @@ def windows_of(clip, variant):
     frames = features.frames_table(clip["imu"], clip["joints"], clip["velocity"], clip["time_ns"])
     aggs = features.window_aggregations(frames)
     aggs += [pl.col(c).last().alias(f"{c}_last") for c in features.VEL_COLS]
-    if variant["timing"]:
-        aggs += timing_aggregations(frames)
+    for tail in variant["tails"]:
+        aggs += tail_aggregations(frames, tail)
     copies = variant["window"] // variant["stride"]
     stacked = pl.concat(
         [frames.with_columns(window=pl.col("frame") // variant["stride"] - k) for k in range(copies)]
@@ -77,8 +80,13 @@ def main():
         if (c / "spec.json").exists() and not any(c.name.startswith(p) for p in settings["test_prefixes"])
     }
     sessions = {name: "_".join(name.split("_")[:3]) for name in clips}
-    results = {}
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    out = RESULTS / "target_variants.json"
+    results = json.loads(out.read_text()) if out.exists() else {}
     for label, variant in VARIANTS.items():
+        if label in results:
+            print(f"{label:65s} per-sample AVE {results[label]['per_sample_ave']:.3f}  (saved)")
+            continue
         tables = {name: windows_of(clip, variant) for name, clip in clips.items()}
         cols = [
             c
@@ -108,9 +116,8 @@ def main():
             "per_session": fold_errors,
             "features": len(cols),
         }
-        print(f"{label:55s} per-sample AVE {np.mean(fold_errors):.3f}  ({len(cols)} features)")
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    (RESULTS / "target_variants.json").write_text(json.dumps(results, indent=1))
+        print(f"{label:65s} per-sample AVE {np.mean(fold_errors):.3f}  ({len(cols)} features)")
+        out.write_text(json.dumps(results, indent=1))
 
 
 if __name__ == "__main__":

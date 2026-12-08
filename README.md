@@ -206,8 +206,9 @@ Smaller experiments (`experiments/`, same cross-validation):
 - The paper's networks, scored per sample as in the paper: this model 0.195 on the test clip and
   0.218 on robot 11083, the paper's supervised network 0.086 and 0.083, its self-supervised one
   0.155 and 0.205. About twice the supervised error, on par with the label-free models, for a model
-  that trains in seconds. Shorter windows or a last-frame target do not close the gap
-  (`experiments/target_variants.py`, `experiments/SSIO_EVAL.md`).
+  that trains in seconds. Shorter windows, a last-frame target or a 5-second window do not close
+  the gap (`experiments/target_variants.py`, `experiments/SSIO_EVAL.md`); a 5-second window is
+  clearly worse (0.348), statistics over a long window smear the instant.
 
 ## Design choices
 
