@@ -9,7 +9,7 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: build the api image
         run: docker build -f infra/docker/Dockerfile.api -t g1speed:latest .

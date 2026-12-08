@@ -243,6 +243,7 @@ Smaller experiments (`experiments/`, same cross-validation):
   real deployment they would be in Kubernetes too.
 - The model store is a folder mounted into the cluster node, not object storage.
 - No authentication or rate limit on the API; one cluster node, one Airflow process, no backups.
+- The API containers run as root, so the request logs they write into `work/` belong to root.
 - The drift check mostly reflects what the robots did that hour.
 - The model gives the average speed of one second, not the speed at every instant.
 - Three robots in the dataset, and the "new robot" only walks.
