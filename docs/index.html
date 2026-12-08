@@ -31,17 +31,18 @@
 </head>
 <body>
 <main>
-  <h1>How fast is the robot moving?</h1>
-  <p class="lead">Speed estimation for a Unitree G1 humanoid from its own body sensors, built as a monitored ML system.</p>
+  <h1>Humanoid proprioceptive odometry</h1>
+  <p class="lead">Speed estimation for a Unitree G1 humanoid from its pelvis IMU and 29 joints, deployed as a monitored
+    ML system: Airflow training pipeline, FastAPI on Kubernetes, Prometheus and Grafana.</p>
   <p class="links">
     <a href="https://github.com/slawmecz/humanoid-proprioceptive-odometry">Code on GitHub</a>
     <a href="https://huggingface.co/datasets/Open-IO/humanoid-g1-odometry">Dataset</a>
     <a href="https://arxiv.org/abs/2610.25988">SSIO paper</a>
   </p>
 
-  <h2>The robot it never saw</h2>
-  <p>A G1 robot the model was never trained on walks around. The figure is drawn from the recorded body-part
-    positions, the speed below it is the model's estimate from one second of the pelvis IMU and the 29 joints,
+  <h2>Demo: a robot not used in training</h2>
+  <p>The figure is drawn from the recorded body-part positions of robot 11083, which was held out from all
+    development. The speed below it is the model's estimate from one second of the pelvis IMU and the 29 joints,
     next to the robot's own LiDAR-based speed.</p>
   <div class="viewer">
     <canvas id="robot" width="840" height="420"></canvas>
@@ -54,12 +55,14 @@
     <canvas id="chart" width="840" height="160"></canvas>
   </div>
 
-  <h2>What it does</h2>
-  <p>A fleet of humanoid robots: each one estimates its own speed with LiDAR, but LiDAR can fail and joint sensors
-    can break. This service gives an independent estimate from the body sensors only, so a team can check live
-    robots, see when the two estimates disagree, and analyse recorded runs. One second of sensor data goes in
-    (200 frames of pelvis acceleration and rotation speed, plus angle, speed and torque of 29 joints), the speed
-    forward, sideways and up comes out. When the joint data is missing, a backup model answers from the IMU alone.</p>
+  <h2>Problem</h2>
+  <p>A humanoid robot normally measures its own speed with LiDAR odometry, which fails in dust, darkness or when the
+    sensor is blocked. This system provides an independent estimate from proprioceptive sensors only. One second of
+    sensor data (200 frames of pelvis acceleration and angular rate, plus angle, velocity and torque of 29 joints)
+    is summarised into 140 window statistics, and one gradient boosting model per axis returns the forward, lateral
+    and vertical speed. A second model trained on the IMU features alone answers when joint data is missing.</p>
+  <p>Data: Humanoid (Unitree G1) Inertial Odometry Dataset, 32 recordings from three robots, 843,379 steps at 200 Hz,
+    released with the SSIO paper. Two robots are used for development, the third only for the final test.</p>
 
   <h2>Results</h2>
   <p>Mean absolute error in m/s, leave-one-session-out cross-validation over the 7 development sessions
@@ -85,23 +88,21 @@
     (0.228 to 0.262 vs 0.235 in cross-validation); window statistics plus trees are the limit, a per-sample estimate
     needs a sequence model.</p>
 
-  <h2>Three things I learned</h2>
-  <p><strong>A new robot costs a factor of two.</strong> On a unit the model never saw, the error is 2.3 times
-    higher than on a familiar robot, but still almost four times better than the baseline. The joints matter
-    more there: without them the error nearly doubles. (Robot 11083 only walks, so "new robot" and "walking
-    only" are mixed in this number.)</p>
+  <h2>Findings</h2>
+  <p><strong>Generalisation to a new robot.</strong> On the held-out robot the error is 2.3 times higher than on a
+    familiar one, but still almost four times lower than the baseline. The joint features matter more there: without
+    them the error nearly doubles. Robot 11083 only walks, so robot and motion type are confounded in this number.</p>
   <p><strong>The legs carry the speed information.</strong> In cross-validation, pelvis IMU alone 0.197 m/s,
-    plus the legs 0.135, plus legs and waist 0.132, everything 0.143. Adding only the arms makes it worse (0.203):
-    arm motion says little about speed and the model overfits to it. Permutation importance agrees: the mean
-    speed of one hip joint is the single most important feature, the arms contribute nothing. About twenty
-    minutes of labelled recording give the full accuracy; more data does not help this model.</p>
-  <p><strong>Drift monitoring without labels mostly measures what the robot did that hour.</strong> Comparing
-    an hour of live requests with the training distribution (PSI over the 140 features) gives 0.7 for a moving
-    robot, 2.8 for a robot that mostly stands still, and 11 for random fake sensor data. So the alert threshold
-    sits at 5 and catches sensor garbage or a very different robot, not subtle shifts; the live error against
-    the robot's own LiDAR speed is the fine signal.</p>
+    plus the legs 0.135, plus legs and waist 0.132, all joints 0.143. Adding only the arms is worse than the IMU
+    alone (0.203). Permutation importance agrees: the mean velocity of one hip joint is the single most important
+    feature, the arm features contribute nothing. A learning curve over the same folds shows that about twenty
+    minutes of labelled recording already give the full accuracy of this model.</p>
+  <p><strong>Label-free drift monitoring mainly reflects the motion mix.</strong> Comparing an hour of live requests
+    with the training distribution (PSI over the 140 features) gives 0.7 for a moving robot, 2.8 for a robot that
+    mostly stands still, and 11 for random sensor data. The alert threshold of 5 therefore catches sensor faults or
+    a very different robot, not subtle shifts; the live error against the robot's own LiDAR speed covers those.</p>
 
-  <h2>How it is built</h2>
+  <h2>System</h2>
 <pre>
 robots upload recordings        daily training pipeline (Airflow)
 data/landing/&lt;clip&gt;/   --->  ingest -> features (Polars) -> train -> publish to acceptance -> acceptance check
@@ -111,11 +112,12 @@ robot sends 1 s of sensors ---> FastAPI pods on Kubernetes (kind, 2 replicas) &l
                                      |
                            Prometheus -> Alertmanager, Grafana;  hourly drift check and batch scoring (Airflow)
 </pre>
-  <p>Python, pytest, Polars, scikit-learn, Docker and Docker Compose, Airflow, FastAPI, Kubernetes (kind),
-    Prometheus with Alertmanager, Grafana. A candidate model is published only if it beats the baseline and the
-    live model; production gets it through a rolling update (278 health checks during a rollout, 0 failures).
-    Twenty robots sending one request per second: p95 of 67 ms from inside the cluster. A chaos monkey kills a
-    random pod every ten seconds and 99.7 % of the requests still succeed.</p>
+  <p>Python, pytest (59 tests, 100 % coverage), Polars, scikit-learn, Docker and Docker Compose, Airflow, FastAPI,
+    Kubernetes (kind), Prometheus with Alertmanager, Grafana. Four environments (dev, test, acc, prod) with one
+    config file each. A candidate model is published only if it beats the baseline and the live model, and reaches
+    production through a rolling update: 278 health checks during a rollout, 0 failures. Twenty robots sending one
+    request per second: p95 of 67 ms from inside the cluster. With a random pod killed every ten seconds, 99.7 % of
+    the requests still succeed because the client retries.</p>
 
   <footer>
     <p>Data: Humanoid (Unitree G1) Inertial Odometry Dataset, <code>Open-IO/humanoid-g1-odometry</code>,
