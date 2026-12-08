@@ -19,7 +19,7 @@ MAX_P95_SECONDS = 0.2
 
 def acceptance_check(settings):
     model = model_store.load_model(settings["model_store"])
-    newest = sorted(featurize.features_dir(settings).glob("*.parquet"))[-1]
+    newest = max(featurize.features_dir(settings).glob("*.parquet"))
     x = pl.read_parquet(newest).select(model["features"]["full"]).head(N_WINDOWS).to_numpy()
     times, finite = [], True
     for row in x:

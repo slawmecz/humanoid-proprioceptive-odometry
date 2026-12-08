@@ -44,9 +44,7 @@ def main():
             per_session.append(train.mae_per_axis(held_out.select(train.TARGETS).to_numpy(), pred))
         mae = np.mean(per_session, axis=0).tolist()
         curve.append({"fraction": fraction, "minutes": round(float(np.mean(minutes)), 1), "mae": mae})
-        print(
-            f"{fraction:5.0%} of every recording = {np.mean(minutes):5.1f} min of training data -> mae {np.round(mae, 3)}"
-        )
+        print(f"{fraction:5.0%} of every recording = {np.mean(minutes):5.1f} min -> mae {np.round(mae, 3)}")
     RESULTS.mkdir(parents=True, exist_ok=True)
     (RESULTS / "learning_curve.json").write_text(json.dumps(curve, indent=1))
 

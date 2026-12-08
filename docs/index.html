@@ -202,8 +202,8 @@
     Kubernetes (kind), Prometheus with Alertmanager, Grafana. Four environments (dev, test, acc, prod) with one
     config file each. A candidate model is published only if it beats the baseline and the live model, and reaches
     production through a rolling update: 278 health checks during a rollout, 0 failures. Twenty robots sending one
-    request per second: p95 of 67 ms from inside the cluster. With a random pod killed every ten seconds, 99.7 % of
-    the requests still succeed because the client retries.</p>
+    request per second: p95 of 67 ms from inside the cluster. With a pod killed every ten seconds, all 619 requests
+    of the same load test were still answered (p95 164 ms); the robot client retries on top of that.</p>
 
   <h2>Monitoring</h2>
   <p>Prometheus runs inside the cluster and scrapes every API pod; the pipelines push their numbers to a

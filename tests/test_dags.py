@@ -50,7 +50,7 @@ def load_dag(monkeypatch, name):
 
 
 def test_training_dag_runs_the_tasks_in_order_and_is_not_paused(monkeypatch):
-    module, dag = load_dag(monkeypatch, "training_dag")
+    _, dag = load_dag(monkeypatch, "training_dag")
     assert [t.task_id for t in dag.tasks] == [
         "ingest",
         "featurize",
@@ -64,7 +64,7 @@ def test_training_dag_runs_the_tasks_in_order_and_is_not_paused(monkeypatch):
 
 
 def test_training_dag_reports_failed_and_successful_runs(monkeypatch):
-    module, dag = load_dag(monkeypatch, "training_dag")
+    module, _ = load_dag(monkeypatch, "training_dag")
     pushed = []
     # patch the name inside the dag file's own namespace, where report_run looks it up
     monkeypatch.setitem(

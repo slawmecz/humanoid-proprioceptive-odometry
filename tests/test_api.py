@@ -43,13 +43,13 @@ def test_health_tells_the_model_version(served):
 
 
 def test_predict_answers_three_speeds_with_the_full_model(served):
-    settings, client = served
+    _, client = served
     answer = client.post("/predict", json=request_body()).json()
     assert len(answer["speed"]) == 3 and answer["model"] == "full"
 
 
 def test_missing_joints_use_the_backup_model_and_are_counted(served):
-    settings, client = served
+    _, client = served
     before = api.MISSING_JOINTS._value.get()
     answer = client.post("/predict", json=request_body(with_joints=False)).json()
     assert answer["model"] == "imu"
@@ -67,7 +67,7 @@ def test_lidar_speed_gives_a_live_error_and_a_request_log_line(served):
 
 
 def test_resting_robot_sets_the_speed_at_rest_gauge(served):
-    settings, client = served
+    _, client = served
     body = request_body()
     body["imu"] = np.tile([0, 0, 9.81, 0, 0, 0], (10, 1)).tolist()
     client.post("/predict", json=body)
@@ -75,21 +75,21 @@ def test_resting_robot_sets_the_speed_at_rest_gauge(served):
 
 
 def test_bad_request_is_rejected_and_counted(served):
-    settings, client = served
+    _, client = served
     before = api.RESPONSES.labels(status="422")._value.get()
     assert client.post("/predict", json={"robot_id": "x"}).status_code == 422
     assert api.RESPONSES.labels(status="422")._value.get() == before + 1
 
 
 def test_metrics_endpoint_exposes_the_counters(served):
-    settings, client = served
+    _, client = served
     client.post("/predict", json=request_body())
     text = client.get("/metrics").text
     assert "speed_requests_total" in text and "speed_model_info" in text
 
 
 def test_batch_score_writes_one_file_per_clip_with_predictions(served, tmp_path):
-    settings, client = served
+    settings, _ = served
     assert batch_score.batch_score(settings) == 4
     assert batch_score.batch_score(settings) == 0
     table = pl.read_parquet(batch_score.scores_dir(settings) / "robot3_walk_day2_1.parquet")
@@ -114,13 +114,13 @@ def test_parallel_requests_do_not_mix_their_log_lines(served):
 
 
 def test_create_app_uses_the_environment_settings(served, monkeypatch, tmp_path):
-    settings, client = served
+    settings, _ = served
     monkeypatch.setattr(api, "load_settings", lambda: settings)
     assert api.create_app().title == "humanoid speed api"
 
 
 def test_empty_clip_scores_nothing(served, tmp_path):
-    settings, client = served
+    settings, _ = served
     model = model_store.load_model(settings["model_store"])
     clip = write_clip(tmp_path / "landing" / "robot1_walk_day1_0", n_frames=0)
     assert batch_score.score_clip(model, clip, settings).height == 0

@@ -122,9 +122,11 @@ acceptance environment; the answers must be valid numbers and 95 % must come bac
 ## The training pipeline
 
 These four steps are the four tasks of the Airflow DAG `g1speed_training` (`dags/`), scheduled
-every night at 02:00 after the robots uploaded their day, unpaused from deployment. Each task saves
-its output and is retried once, so a failed run reruns only the failed task; a failed run pushes a
-metric and raises an alert. `g1speed_batch_scoring` scores whole recordings at 04:00, `g1speed_drift_check`
+every night at 02:00 after the robots uploaded their day, unpaused from deployment. Fault tolerance:
+each task saves its own output and is retried once, so a failed run reruns only the failed task,
+and a rerun never processes a recording twice (the done marker, the processed list, files written
+to a temporary name and renamed). A failed run pushes a metric and raises an alert.
+`g1speed_batch_scoring` scores whole recordings at 04:00, `g1speed_drift_check`
 runs the drift check every hour. Airflow runs in Docker Compose with the project code in its own
 image, so no Docker socket is needed.
 
@@ -137,14 +139,15 @@ is loaded, `/metrics` is for Prometheus. The model is loaded once at start-up.
 It runs in a kind cluster (`infra/k8s/`) with two replicas, readiness and liveness probes, resource
 limits and a short `preStop` wait so a pod finishes its open requests. A new model is not reloaded
 into running pods; the pods are replaced one at a time (`maxUnavailable: 0`), so one is always
-serving. Measured: 278 health checks during a rollout, 0 failures. A chaos monkey that kills a
-random pod every 10 s still lets 99.7 % of the requests through, because the robot client
-(`scripts/replay.py`) retries. Load test from inside the cluster, 20 robots at one request per
-second for 30 s: p50 36 ms, p95 67 ms, max 187 ms, no failures.
+serving. Measured: 278 health checks during a rollout, 0 failures. Load test from inside the
+cluster, 20 robots at one request per second for 30 s: p50 36 ms, p95 67 ms, max 187 ms, no
+failures. The same load test with a chaos monkey killing a pod every 10 s: 619 requests, all
+answered, p95 164 ms. On top of that the robot client (`scripts/replay.py`) retries a failed
+request, so a robot does not lose its window.
 
 ## Environments
 
-Four environments, one config file each in `configs/`, chosen by `APP_ENV`: **dev** (the laptop,
+Four environments (DTAP), one config file each in `configs/`, chosen by `APP_ENV`: **dev** (the laptop,
 `make pipeline`), **test** (`make compose-test`, the whole chain on fake data in Docker Compose),
 **acc** and **prod** (two namespaces in the cluster, same images, own config and model store). The
 pipeline publishes to acc and runs the acceptance check there. Nothing goes to prod on its own:
@@ -221,8 +224,11 @@ Smaller experiments (`experiments/`, same cross-validation):
 - Gradient boosting on window statistics, not a neural network: fast on a CPU, easy to explain, and
   the point of the project is the system around the model.
 - Whole sessions held out for model selection: neighbouring windows overlap.
-- The same feature function in training and serving: no training-serving skew.
+- The same feature code in training and serving (`features.py`), and the model folder carries its
+  feature settings with it: no training-serving skew.
 - A publish gate against the baseline and the live model: a bad retrain never replaces a good model.
+- Fault tolerance in small pieces instead of one big mechanism: the done marker, the processed
+  list, atomic file writes, task retries, two replicas, a client that retries, a backup model.
 - No reload endpoint: with two replicas a reload call reaches one pod; a rolling update is safe.
 - Promotion to production by hand: a person decides when the robots get a new model.
 - Prometheus inside the cluster: it must see every pod.

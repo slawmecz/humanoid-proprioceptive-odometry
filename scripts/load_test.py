@@ -49,9 +49,8 @@ def load_test(url, robots=20, seconds=30):
     success = np.mean([r[0] for r in results])
     p95 = float(np.percentile(latencies, 95))
     print(f"{len(results)} requests from {robots} robots in {seconds} s")
-    print(
-        f"success rate {success:.3f}, p50 {np.median(latencies) * 1000:.0f} ms, p95 {p95 * 1000:.0f} ms, max {latencies.max() * 1000:.0f} ms"
-    )
+    p50, worst = np.median(latencies) * 1000, latencies.max() * 1000
+    print(f"success rate {success:.3f}, p50 {p50:.0f} ms, p95 {p95 * 1000:.0f} ms, max {worst:.0f} ms")
     return success >= MIN_SUCCESS and p95 < MAX_P95_SECONDS
 
 
