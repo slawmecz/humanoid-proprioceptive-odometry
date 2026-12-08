@@ -90,11 +90,32 @@
     <tr><td>robot 11083, never seen in training (3 walking recordings)</td><td class="num">0.542</td><td class="num">0.230</td><td class="num">0.143</td></tr>
     <tr><td>the paper's test clip (a familiar robot)</td><td class="num">0.429</td><td class="num">0.134</td><td class="num">0.061</td></tr>
   </table>
-  <p class="note">Scored the paper's way, per sample, this model sits at 0.195 on the test clip and 0.218 on the unseen
-    robot: about twice the paper's supervised network (0.086) and on par with its label-free models (0.155 to 0.205),
-    trained in seconds on a CPU. Shorter windows, a last-frame target or extra timing features do not close that gap
-    (0.228 to 0.262 vs 0.235 in cross-validation); window statistics plus trees are the limit, a per-sample estimate
-    needs a sequence model.</p>
+
+  <h2>Comparison with the paper</h2>
+  <p>The dataset was released with SSIO, whose networks were run here with the authors' code and published
+    checkpoints on the same recordings, and this model was scored with their metric (mean error of the velocity
+    vector per sample, m/s).</p>
+  <table>
+    <tr><th></th><th>this project</th><th>paper, supervised (AirIO)</th><th>paper, self-supervised (SSIO + PGD)</th></tr>
+    <tr><td>model</td><td>gradient boosting on 140 window statistics</td><td>1D convolutions + bidirectional GRU</td><td>same network</td></tr>
+    <tr><td>needs speed labels</td><td>yes, about 20 minutes are enough</td><td>yes</td><td>no</td></tr>
+    <tr><td>input</td><td>1 s of sensors</td><td>5.12 s of sensors</td><td>5.12 s of sensors</td></tr>
+    <tr><td>output</td><td>average speed of the second</td><td>speed at every sample</td><td>speed at every sample</td></tr>
+    <tr><td>training</td><td>2 s per fit, 2 min with model selection, laptop CPU</td><td>128 epochs, batch 512, GPU</td><td>same, plus pose-graph solves on the GPU</td></tr>
+    <tr><td>error per sample, paper's test clip</td><td class="num">0.195</td><td class="num">0.086</td><td class="num">0.155</td></tr>
+    <tr><td>error per sample, robot 11083</td><td class="num">0.218</td><td class="num">0.083</td><td class="num">0.205</td></tr>
+  </table>
+  <p><strong>Where this model is worse, and why.</strong> Per sample its error is about twice that of the supervised
+    network. The main reason is the output: it predicts the average speed of one second, so against the speed at
+    every instant it pays for the up-and-down inside each step (0.061 per window becomes 0.195 per sample). The
+    network reads five seconds of raw samples and outputs a speed for each one. Shorter windows, a last-sample
+    target or extra timing features were tried and do not close the gap (0.228 to 0.262 against 0.235 in
+    cross-validation): window statistics plus trees are the limit, a per-sample estimate needs a sequence model.</p>
+  <p><strong>Where it is better, or cheaper.</strong> It trains in seconds on a laptop CPU instead of 128 epochs
+    on a GPU, needs about twenty minutes of labelled recording, and is explainable: the leg joints carry the
+    information, the arms contribute nothing. On the robot it never saw it is on par with the paper's label-free
+    models (0.218 against 0.205), although those models had that robot in their training data and this one did
+    not. The paper's real contribution, training without any speed labels, is not reproduced here.</p>
 
   <h2>Findings</h2>
   <p><strong>Generalisation to a new robot.</strong> On the held-out robot the error is 2.3 times higher than on a
