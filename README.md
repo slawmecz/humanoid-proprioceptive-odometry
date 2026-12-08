@@ -207,8 +207,13 @@ Smaller experiments (`experiments/`, same cross-validation):
   0.218 on robot 11083, the paper's supervised network 0.086 and 0.083, its self-supervised one
   0.155 and 0.205. About twice the supervised error, on par with the label-free models, for a model
   that trains in seconds. Shorter windows, a last-frame target or a 5-second window do not close
-  the gap (`experiments/target_variants.py`, `experiments/SSIO_EVAL.md`); a 5-second window is
-  clearly worse (0.348), statistics over a long window smear the instant.
+  the gap (`experiments/target_variants.py`, `experiments/SSIO_EVAL.md`).
+- A small sequence network on the raw samples (`experiments/sequence_model.py`, two 1D convolutions
+  and a GRU, PyTorch on the CPU, five minutes to train) does close most of it: 0.176 per sample in
+  the same cross-validation against 0.235 for the tree model, and 0.109 / 0.134 on the test
+  recordings against the paper's 0.086 / 0.083 (supervised) and 0.155 / 0.205 (label-free). It is
+  not in the pipeline: the tree model is explainable, trains in seconds and meets the requirements;
+  the network is the next step.
 
 ## Design choices
 
@@ -243,5 +248,5 @@ dags/         training, batch scoring, drift check
 infra/        docker images, compose files, kubernetes manifests, prometheus, alerts, grafana
 scripts/      arrive (robots uploading), replay (a robot talking to the api), load test, chaos monkey
 tests/        unit tests and integration tests
-experiments/  the new-robot test, learning curve, sensor groups, comparison with the paper
+experiments/  the new-robot test, learning curve, sensor groups, comparison with the paper, sequence network
 ```

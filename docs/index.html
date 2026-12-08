@@ -96,28 +96,27 @@
     checkpoints on the same recordings, and this model was scored with their metric (mean error of the velocity
     vector per sample, m/s).</p>
   <table>
-    <tr><th></th><th>this project</th><th>paper, supervised (AirIO)</th><th>paper, self-supervised (SSIO + PGD)</th></tr>
-    <tr><td>model</td><td>gradient boosting on 140 window statistics</td><td>1D convolutions + bidirectional GRU</td><td>same network</td></tr>
-    <tr><td>needs speed labels</td><td>yes, about 20 minutes are enough</td><td>yes</td><td>no</td></tr>
-    <tr><td>input</td><td>1 s of sensors</td><td>5.12 s of sensors</td><td>5.12 s of sensors</td></tr>
-    <tr><td>output</td><td>average speed of the second</td><td>speed at every sample</td><td>speed at every sample</td></tr>
-    <tr><td>training</td><td>2 s per fit, 2 min with model selection, laptop CPU</td><td>128 epochs, batch 512, GPU</td><td>same, plus pose-graph solves on the GPU</td></tr>
-    <tr><td>error per sample, paper's test clip</td><td class="num">0.195</td><td class="num">0.086</td><td class="num">0.155</td></tr>
-    <tr><td>error per sample, robot 11083</td><td class="num">0.218</td><td class="num">0.083</td><td class="num">0.205</td></tr>
+    <tr><th></th><th>this project, pipeline model</th><th>this project, sequence network (experiment)</th><th>paper, supervised (AirIO)</th><th>paper, self-supervised (SSIO + PGD)</th></tr>
+    <tr><td>model</td><td>gradient boosting on 140 window statistics</td><td>two 1D convolutions + bidirectional GRU, 174k parameters</td><td>1D convolutions + bidirectional GRU</td><td>same network</td></tr>
+    <tr><td>needs speed labels</td><td>yes, about 20 minutes are enough</td><td>yes</td><td>yes</td><td>no</td></tr>
+    <tr><td>input</td><td>1 s of sensors</td><td>raw samples, 5 s windows in training</td><td>5.12 s of sensors</td><td>5.12 s of sensors</td></tr>
+    <tr><td>output</td><td>average speed of the second</td><td>speed every 45 ms</td><td>speed at every sample</td><td>speed at every sample</td></tr>
+    <tr><td>training</td><td>2 s per fit, laptop CPU</td><td>5 min, laptop CPU</td><td>128 epochs, batch 512, GPU</td><td>same, plus pose-graph solves on the GPU</td></tr>
+    <tr><td>error per sample, paper's test clip</td><td class="num">0.195</td><td class="num">0.109</td><td class="num">0.086</td><td class="num">0.155</td></tr>
+    <tr><td>error per sample, robot 11083</td><td class="num">0.218</td><td class="num">0.134</td><td class="num">0.083</td><td class="num">0.205</td></tr>
   </table>
-  <p><strong>Where this model is worse, and why.</strong> Per sample its error is about twice that of the supervised
-    network. The main reason is the output: it predicts the average speed of one second, so against the speed at
-    every instant it pays for the up-and-down inside each step (0.061 per window becomes 0.195 per sample). The
-    network reads five seconds of raw samples and outputs a speed for each one. Shorter windows, a last-sample
-    target or extra timing features were tried and do not close the gap (0.228 to 0.262 against 0.235 in
-    cross-validation), and a five-second window like the paper's is clearly worse (0.348): statistics over a long
-    window describe five seconds of walking, not the instant. Window statistics plus trees are the limit; a
-    per-sample estimate needs a model that reads the sequence.</p>
-  <p><strong>Where it is better, or cheaper.</strong> It trains in seconds on a laptop CPU instead of 128 epochs
-    on a GPU, needs about twenty minutes of labelled recording, and is explainable: the leg joints carry the
-    information, the arms contribute nothing. On the robot it never saw it is on par with the paper's label-free
-    models (0.218 against 0.205), although those models had that robot in their training data and this one did
-    not. The paper's real contribution, training without any speed labels, is not reproduced here.</p>
+  <p><strong>Why the gap, and what closes it.</strong> The pipeline model predicts the average speed of one second
+    from window statistics, so scored at every instant it pays for the up-and-down inside each step. Shorter
+    windows, a five-second window or a last-sample target do not help (0.23 to 0.35 in cross-validation). A small
+    sequence network on the raw samples does: same seven folds, one fixed setting, no tuning, it brings the
+    cross-validation error from 0.235 to 0.176 and lands at 0.109 and 0.134 on the test recordings, above the
+    paper's supervised network and below its label-free ones, after five minutes of training on a laptop CPU.
+    The rest of the gap is the paper's training recipe and its five seconds of context.</p>
+  <p><strong>Why the pipeline keeps the tree model.</strong> It is explainable (the leg joints carry the speed
+    information, the arms contribute nothing), trains in seconds, needs twenty minutes of labels and meets the
+    fleet requirements; on the robot it never saw it is on par with the paper's label-free models, which had that
+    robot in their training data. The sequence network is the next step, not part of the system. The paper's
+    actual contribution, training without any speed labels, is not reproduced here.</p>
 
   <h2>Findings</h2>
   <p><strong>Generalisation to a new robot.</strong> On the held-out robot the error is 2.3 times higher than on a
