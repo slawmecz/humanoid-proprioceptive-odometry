@@ -14,7 +14,11 @@ SETTINGS = {
     "stride_frames": 5,
     "max_gap_ms": 50,
     "test_prefixes": ["robot3_"],
-    "model_settings": [{"learning_rate": 0.1, "max_depth": 2}, {"learning_rate": 0.3, "max_depth": 2}],
+    # tiny data: small leaves, otherwise the tree never splits and the model is just the mean
+    "model_settings": [
+        {"learning_rate": 0.1, "max_depth": 2, "min_samples_leaf": 3},
+        {"learning_rate": 0.3, "max_depth": 2, "min_samples_leaf": 3},
+    ],
 }
 
 

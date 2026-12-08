@@ -9,6 +9,8 @@ COPY src src
 COPY scripts scripts
 COPY configs configs
 COPY tests tests
+# dags only for the dag tests, airflow has its own image
+COPY dags dags
 COPY pyproject.toml .
 
 ENV PYTHONPATH=/app/src:/app

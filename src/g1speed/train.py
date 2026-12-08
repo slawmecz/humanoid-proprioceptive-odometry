@@ -113,7 +113,7 @@ def save_candidate(folder, best_full, best_imu, stats, metrics, settings):
         "window_frames": settings["window_frames"],
         "stride_frames": settings["stride_frames"],
         "full": features.feature_names(),
-        "imu": features.feature_names(with_joints=False),
+        "imu": features.imu_feature_names(),
     }
     (tmp / "features.json").write_text(json.dumps(feature_info))
     (tmp / "stats.json").write_text(json.dumps(stats))
@@ -125,7 +125,7 @@ def train_main(settings):
     dev = development_data(load_features(settings), settings)
     sessions = sorted(dev["session"].unique().to_list())
     log.info("development windows %d in %d sessions", dev.height, len(sessions))
-    full_cols, imu_cols = features.feature_names(), features.feature_names(with_joints=False)
+    full_cols, imu_cols = features.feature_names(), features.imu_feature_names()
     best_full, tried = select_models(dev, full_cols, settings["model_settings"])
     best_imu, _ = select_models(dev, imu_cols, [best_full["setting"]])
     pred_cols = [f"pred_{t}" for t in TARGETS]

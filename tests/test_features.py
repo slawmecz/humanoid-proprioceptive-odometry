@@ -62,7 +62,7 @@ def test_single_window_without_joints_has_only_imu_features():
     imu, _, joints, _ = fake_arrays(10)
     row = features.single_window_features(imu)
     assert row.height == 1
-    assert row.select(features.feature_names(with_joints=False)).width == 24
+    assert row.select(features.imu_feature_names()).width == 24
     assert "q_0_mean" not in row.columns
     with_joints = features.single_window_features(imu, joints)
     assert with_joints.select(features.feature_names()).width == 140

@@ -8,7 +8,9 @@ PSI_EPS = 1e-6
 
 
 def is_static(imu):
-    # same idea as a zero velocity detector: little change in the imu signals, gravity only
+    # same idea as a zero velocity detector: little change in the imu signals, gravity only.
+    # on the recordings about a third of the windows pass this rule, and the robot's true speed
+    # in them is a few cm/s (one window reached 0.15 m/s), so a predicted speed well above that is wrong
     acc_norm = np.linalg.norm(imu[:, 0:3], axis=1)
     gyro_norm = np.linalg.norm(imu[:, 3:6], axis=1)
     return bool(

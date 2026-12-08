@@ -89,7 +89,8 @@ promote:
 	kubectl -n prod rollout status deployment/speed-api
 
 # integration tests: fake data -> pipeline -> api -> prometheus, then pytest against the running stack
+# (--no-deps: the stack is already up, a second pipeline run would only find the same model and skip)
 compose-test:
 	docker compose -f infra/compose.test.yaml up -d --wait api prometheus
-	docker compose -f infra/compose.test.yaml run --rm tests; status=$$?; \
+	docker compose -f infra/compose.test.yaml run --rm --no-deps tests; status=$$?; \
 	docker compose -f infra/compose.test.yaml down -v; exit $$status

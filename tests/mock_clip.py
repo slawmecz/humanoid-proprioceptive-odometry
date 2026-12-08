@@ -26,7 +26,9 @@ def fake_arrays(n_frames, seed=0):
     rng = np.random.default_rng(seed)
     imu = rng.normal(size=(n_frames, 6)).astype(np.float32)
     imu[:, 2] += 9.81  # a resting robot measures gravity on the z axis
-    velocity = rng.normal(scale=0.2, size=(n_frames, 3)).astype(np.float32)
+    # the fake speed follows the acceleration a bit, so a model has something to learn: on pure
+    # noise the model only ties with the baseline and the publish gate flips on rounding
+    velocity = (0.1 * imu[:, 0:3] + rng.normal(scale=0.05, size=(n_frames, 3))).astype(np.float32)
     joints = rng.normal(size=(n_frames, 29, 3)).astype(np.float32)
     time_ns = np.arange(n_frames, dtype=np.int64) * 5_000_000  # 200 Hz
     return imu, velocity, joints, time_ns

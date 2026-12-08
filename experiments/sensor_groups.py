@@ -36,7 +36,7 @@ def main():
     order_check = check_joint_order(settings)
     table = train.load_features(settings)
     dev = train.development_data(table, settings)
-    imu = features.feature_names(with_joints=False)
+    imu = features.imu_feature_names()
     variants = {
         "pelvis imu only": imu,
         "imu + legs": imu + joint_columns(GROUPS["legs"]),

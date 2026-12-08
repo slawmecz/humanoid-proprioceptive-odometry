@@ -38,7 +38,7 @@ def main():
     baseline = development.select(train.TARGETS).to_numpy().mean(axis=0)
     for name, cols in [
         ("full", features.feature_names()),
-        ("imu_only", features.feature_names(with_joints=False)),
+        ("imu_only", features.imu_feature_names()),
     ]:
         models = train.fit_models(
             development.select(cols).to_numpy(),

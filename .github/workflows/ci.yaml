@@ -1,0 +1,24 @@
+# continuous integration: every push builds the image and runs the checks inside it, the same
+# commands as on the laptop. a deployment step would come after this once the code is merged
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: build the api image
+        run: docker build -f infra/docker/Dockerfile.api -t g1speed:latest .
+
+      - name: formatting
+        run: docker run --rm g1speed ruff format --check .
+
+      - name: unit tests with coverage
+        run: docker run --rm g1speed sh -c "coverage run -m pytest -q tests && coverage report --fail-under=100"
+
+      - name: integration test (pipeline, api and prometheus in docker compose)
+        run: make compose-test

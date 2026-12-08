@@ -181,7 +181,8 @@ system, a data and a model row.
 features, training and selection, the publish rule, the model store, the API, the drift check, the
 DAGs and the scripts. `make compose-test`: the integration test starts the pipeline, the API and
 Prometheus in Docker Compose, runs fake data through the whole chain and checks the answers and
-the metrics.
+the metrics. GitHub Actions (`.github/workflows/ci.yaml`) runs the format check, the unit tests and
+the integration test on every push, inside the same image.
 
 ## Results
 
@@ -249,6 +250,7 @@ Smaller experiments (`experiments/`, same cross-validation):
 ## Layout
 
 ```
+.github/      continuous integration workflow
 configs/      one yaml per environment
 src/g1speed/  data, features, ingest, featurize, train, publish, model_store, acceptance,
               api, batch_score, drift, checks, settings

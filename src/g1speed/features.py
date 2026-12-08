@@ -27,13 +27,16 @@ def frames_table(imu, joints=None, velocity=None, time_ns=None):
     return pl.DataFrame(columns)
 
 
-def feature_names(with_joints=True):
-    names = []
-    for col in IMU_COLS:
-        names += [f"{col}_mean", f"{col}_std", f"{col}_min", f"{col}_max"]
-    if with_joints:
-        for j in range(N_JOINTS):
-            names += [f"q_{j}_mean", f"dq_{j}_absmean", f"dq_{j}_std", f"tau_{j}_std"]
+def imu_feature_names():
+    # the 24 features of the backup model
+    return [f"{col}_{stat}" for col in IMU_COLS for stat in ["mean", "std", "min", "max"]]
+
+
+def feature_names():
+    # all 140 features: the imu statistics first, then four per joint
+    names = imu_feature_names()
+    for j in range(N_JOINTS):
+        names += [f"q_{j}_mean", f"dq_{j}_absmean", f"dq_{j}_std", f"tau_{j}_std"]
     return names
 
 

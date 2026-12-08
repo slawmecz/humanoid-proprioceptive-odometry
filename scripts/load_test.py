@@ -9,14 +9,11 @@ import time
 import httpx
 import numpy as np
 
+from scripts.replay import rounded
 from tests.mock_clip import fake_arrays
 
 MAX_P95_SECONDS = 0.2
 MIN_SUCCESS = 0.99
-
-
-def rounded(array):
-    return np.round(array.astype(float), 4).tolist()
 
 
 def one_robot(url, robot_id, seconds, results):
