@@ -18,7 +18,7 @@ https://slawmecz.github.io/humanoid-proprioceptive-odometry/
 | training pipeline (batch) | Airflow, three DAGs: training, batch scoring, drift check                   |
 | serving (HTTP API)        | FastAPI on Kubernetes (kind), 2 replicas, rolling updates                   |
 | environments              | dev, test, acc, prod, one config file each                                  |
-| tests                     | pytest, 62 tests, 100 % coverage; integration test in Docker Compose        |
+| tests                     | pytest, 63 tests, 100 % coverage; integration test in Docker Compose        |
 | monitoring                | Prometheus, Alertmanager (9 rules), Grafana dashboard                       |
 | containers                | Docker, two images, Docker Compose for the integration test and the stack   |
 
@@ -173,7 +173,9 @@ error is the better signal.
 Nine alert rules (`infra/telemetry/alerts.yml`): critical for API down and high error rate,
 warnings for slow answers, drift, high live error, many requests without joints, speed while
 standing still, failed pipeline run. Alertmanager groups them; Grafana has one dashboard with a
-system, a data and a model row.
+system, a data, a model and a business row. The business row shows what the fleet team cares
+about: how many robots use the service and how often the second opinion disagrees with the LiDAR
+by more than 0.15 m/s, per robot.
 
 ## Tests
 

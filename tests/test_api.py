@@ -66,6 +66,15 @@ def test_lidar_speed_gives_a_live_error_and_a_request_log_line(served):
     assert len(record["features"]) == 140
 
 
+def test_disagreement_with_the_lidar_is_counted_per_robot(served):
+    _, client = served
+    before = api.DISAGREEMENTS.labels(robot="robot9")._value.get()
+    answer = client.post("/predict", json=request_body(lidar=[5.0, 5.0, 5.0])).json()  # far off
+    assert api.DISAGREEMENTS.labels(robot="robot9")._value.get() == before + 1
+    client.post("/predict", json=request_body(lidar=answer["speed"]))  # the lidar agrees exactly
+    assert api.DISAGREEMENTS.labels(robot="robot9")._value.get() == before + 1
+
+
 def test_resting_robot_sets_the_speed_at_rest_gauge(served):
     _, client = served
     body = request_body()

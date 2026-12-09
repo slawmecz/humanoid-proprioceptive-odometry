@@ -59,7 +59,20 @@
     {"type": "timeseries", "title": "predicted speed while standing still, per robot (warning at 0.15)", "gridPos": {"x": 16, "y": 20, "w": 8, "h": 6},
      "datasource": {"type": "prometheus", "uid": "prometheus"},
      "targets": [{"refId": "A", "expr": "max by (robot) (speed_at_rest_mps{namespace=\"prod\"})", "legendFormat": "{{robot}}"}],
-     "fieldConfig": {"defaults": {"unit": "velocityms", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 0.15}]}, "custom": {"thresholdsStyle": {"mode": "line"}}}}}
+     "fieldConfig": {"defaults": {"unit": "velocityms", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 0.15}]}, "custom": {"thresholdsStyle": {"mode": "line"}}}}},
+
+    {"type": "row", "title": "Business", "gridPos": {"x": 0, "y": 26, "w": 24, "h": 1}},
+    {"type": "stat", "title": "robots served (last 10 min)", "gridPos": {"x": 0, "y": 27, "w": 4, "h": 6},
+     "datasource": {"type": "prometheus", "uid": "prometheus"},
+     "targets": [{"refId": "A", "expr": "count(sum by (robot) (increase(speed_requests_total{namespace=\"prod\"}[10m])) > 0) or vector(0)"}],
+     "options": {"colorMode": "none"}},
+    {"type": "stat", "title": "disagree with the lidar (last hour)", "gridPos": {"x": 4, "y": 27, "w": 5, "h": 6},
+     "datasource": {"type": "prometheus", "uid": "prometheus"},
+     "targets": [{"refId": "A", "expr": "(sum(increase(speed_disagreements_total{namespace=\"prod\"}[1h])) or vector(0)) / sum(increase(speed_live_error_mps_count{namespace=\"prod\"}[1h]))"}],
+     "fieldConfig": {"defaults": {"unit": "percentunit", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 0.2}]}}}},
+    {"type": "timeseries", "title": "disagreements with the lidar per robot (per hour)", "gridPos": {"x": 9, "y": 27, "w": 15, "h": 6},
+     "datasource": {"type": "prometheus", "uid": "prometheus"},
+     "targets": [{"refId": "A", "expr": "sum by (robot) (increase(speed_disagreements_total{namespace=\"prod\"}[1h]))", "legendFormat": "{{robot}}"}]}
   ],
   "schemaVersion": 39
 }

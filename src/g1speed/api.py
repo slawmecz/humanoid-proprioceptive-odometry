@@ -18,7 +18,7 @@ from g1speed.settings import load_settings
 
 log = logging.getLogger(__name__)
 
-REQUESTS = Counter("speed_requests_total", "answered predict requests", ["model"])
+REQUESTS = Counter("speed_requests_total", "answered predict requests", ["model", "robot"])
 RESPONSES = Counter("http_responses_total", "responses by status code", ["status"])
 LATENCY = Histogram("speed_request_seconds", "time to answer a predict request")
 MISSING_JOINTS = Counter("speed_requests_missing_joints_total", "requests without joint data")
@@ -32,6 +32,12 @@ LIVE_ERROR = Histogram(
     "speed_live_error_mps", "error against the robot's own lidar speed", buckets=[0.05, 0.1, 0.2, 0.4, 0.8]
 )
 SPEED_AT_REST = Gauge("speed_at_rest_mps", "predicted speed while the robot stands still", ["robot"])
+# the business side: the service is a second opinion next to the lidar, so what the fleet team
+# cares about is how many robots use it and how often the two opinions differ
+DISAGREEMENT_MPS = 0.15  # same line as the live error alert
+DISAGREEMENTS = Counter(
+    "speed_disagreements_total", "answers further than 0.15 m/s from the lidar speed", ["robot"]
+)
 MODEL_INFO = Gauge("speed_model_info", "the live model", ["version", "env"])
 
 
@@ -90,7 +96,7 @@ def create_app(settings=None):
         imu = np.array(request.imu, dtype=np.float32)
         joints = None if request.joints is None else np.array(request.joints, dtype=np.float32)
         speed, which, row = predict_speed(model, imu, joints)
-        REQUESTS.labels(model=which).inc()
+        REQUESTS.labels(model=which, robot=request.robot_id).inc()
         if joints is None:
             MISSING_JOINTS.inc()
         PREDICTED_FORWARD.observe(speed[0])
@@ -101,6 +107,8 @@ def create_app(settings=None):
         if request.lidar_speed is not None:
             live_error = float(np.linalg.norm(np.array(speed) - np.array(request.lidar_speed)))
             LIVE_ERROR.observe(live_error)
+            if live_error > DISAGREEMENT_MPS:
+                DISAGREEMENTS.labels(robot=request.robot_id).inc()
         log_request(
             log_dir,
             {

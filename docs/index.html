@@ -210,8 +210,9 @@
     Pushgateway. The Grafana dashboard has a system row (pods up, live model version, requests per pod, p95
     response time against the 200 ms limit, error rate, failed pipeline runs), a data row (share of requests
     without joint data, drift of the live data against the training set, input spread) and a model row
-    (predicted speed, live error against the LiDAR speed, predicted speed while standing still). Nine alert
-    rules go to Alertmanager.</p>
+    (predicted speed, live error against the LiDAR speed, predicted speed while standing still) and a business
+    row (robots served, how often the second opinion disagrees with the LiDAR by more than 0.15 m/s, per
+    robot). Nine alert rules go to Alertmanager.</p>
   <figure>
     <img src="img/grafana.jpg" alt="Grafana dashboard, system and data rows, fifteen minutes of replayed robots" loading="lazy">
     <figcaption>System and data rows during fifteen minutes with seven replayed robots: two production pods, one
@@ -224,6 +225,12 @@
     <figcaption>Model row: predicted forward speed, live error against the robots' LiDAR speed (about 0.035 m/s
       here, warning at 0.15), and the predicted speed while a robot stands still, per robot (a few mm/s,
       warning at 0.15).</figcaption>
+  </figure>
+  <figure>
+    <img src="img/grafana_business.jpg" alt="Grafana dashboard, business row" loading="lazy">
+    <figcaption>Business row with three replayed robots: robots served, the share of answers that disagree with
+      the LiDAR by more than 0.15 m/s, and the disagreements per robot. The new robot 11083, which the model never
+      saw in training, disagrees far more often than the two development robots.</figcaption>
   </figure>
   <figure>
     <img src="img/airflow.jpg" alt="Airflow with the three DAGs: batch scoring, drift check, training" loading="lazy">
