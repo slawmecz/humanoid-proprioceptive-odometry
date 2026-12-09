@@ -127,7 +127,10 @@ def train_main(settings):
     log.info("development windows %d in %d sessions", dev.height, len(sessions))
     full_cols, imu_cols = features.feature_names(), features.imu_feature_names()
     best_full, tried = select_models(dev, full_cols, settings["model_settings"])
+    # the backup model gets the setting that won for the full model, no second search
     best_imu, _ = select_models(dev, imu_cols, [best_full["setting"]])
+    # the training distribution of every feature and of the predictions: the drift check
+    # compares the live requests against these bins later
     pred_cols = [f"pred_{t}" for t in TARGETS]
     preds = predict(best_full["models"], dev.select(full_cols).to_numpy())
     with_preds = dev.with_columns([pl.Series(c, preds[:, i]) for i, c in enumerate(pred_cols)])
@@ -147,7 +150,7 @@ def train_main(settings):
     }
     folder = Path(settings["work_dir"]) / "models" / "candidate" / version
     save_candidate(folder, best_full, best_imu, stats, metrics, settings)
-    (folder.parent / "current.txt").write_text(version)
+    (folder.parent / "current.txt").write_text(version)  # the newest candidate, publish.py reads this
     log.info(
         "candidate %s: mae full %s, imu %s, baseline %s",
         version,

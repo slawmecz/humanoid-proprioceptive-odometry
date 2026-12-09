@@ -32,6 +32,7 @@ def send_with_retry(client, url, body):
 
 
 def windows(clip, window_frames, stride_frames):
+    # start and end frame of every window, cut the same way as in the pipeline
     for end in range(window_frames, len(clip["time_ns"]) + 1, stride_frames):
         yield end - window_frames, end
 
@@ -61,5 +62,6 @@ def replay(clip_dir, url, per_second=2.0, with_joints=True, settings=None):
 
 
 if __name__ == "__main__":
+    # the third argument is the rate, unless it is the --no-joints flag
     rate = float(sys.argv[3]) if len(sys.argv) > 3 and not sys.argv[3].startswith("--") else 2.0
     replay(sys.argv[1], sys.argv[2], rate, with_joints="--no-joints" not in sys.argv)

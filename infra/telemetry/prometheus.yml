@@ -17,13 +17,16 @@ scrape_configs:
     kubernetes_sd_configs:
       - role: pod
     relabel_configs:
+      # keep only the pods that carry the scrape annotation (see infra/k8s/api.yaml)
       - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
         regex: "true"
         action: keep
+      # scrape the pod ip on the port from the annotation: "ip:anything;8000" -> "ip:8000"
       - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
         regex: ([^:]+)(?::\d+)?;(\d+)
         replacement: $1:$2
         target_label: __address__
+      # namespace and pod name become labels, the alerts and the dashboard filter on namespace="prod"
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
       - source_labels: [__meta_kubernetes_pod_name]

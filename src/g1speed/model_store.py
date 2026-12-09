@@ -34,6 +34,8 @@ def set_current(store, version):
 def copy_version(model_dir, store):
     version = read_metrics(model_dir)["version"]
     target = Path(store) / version
+    # a version that is already in the store is not copied again (promote may run twice).
+    # the copy goes to a temp folder first and is renamed when complete
     if not target.exists():
         tmp = Path(store) / (version + "_tmp")
         shutil.rmtree(tmp, ignore_errors=True)

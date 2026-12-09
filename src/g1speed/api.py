@@ -53,6 +53,7 @@ def predict_speed(model, imu, joints):
     which = "imu" if joints is None else "full"
     row = features.single_window_features(imu, joints)
     x = row.select(model["features"][which]).to_numpy()
+    # one model per axis, the feature row goes back too because it is written to the request log
     return [float(m.predict(x)[0]) for m in model[which]], which, row
 
 
@@ -78,6 +79,7 @@ def create_app(settings=None):
 
     @app.middleware("http")
     async def count_responses(request, call_next):
+        # runs around every request: count the answer by status code, the error rate alert uses this
         response = await call_next(request)
         RESPONSES.labels(status=str(response.status_code)).inc()
         return response
@@ -96,12 +98,14 @@ def create_app(settings=None):
         imu = np.array(request.imu, dtype=np.float32)
         joints = None if request.joints is None else np.array(request.joints, dtype=np.float32)
         speed, which, row = predict_speed(model, imu, joints)
+        # a few numbers about the request and the answer, prometheus picks them up from /metrics
         REQUESTS.labels(model=which, robot=request.robot_id).inc()
         if joints is None:
             MISSING_JOINTS.inc()
         PREDICTED_FORWARD.observe(speed[0])
         INPUT_ACC_STD.observe(float(np.linalg.norm(imu[:, 0:3], axis=1).std()))
         if checks.is_static(imu):
+            # a robot that stands still should get about zero, an alert watches this gauge
             SPEED_AT_REST.labels(robot=request.robot_id).set(float(np.linalg.norm(speed)))
         live_error = None
         if request.lidar_speed is not None:

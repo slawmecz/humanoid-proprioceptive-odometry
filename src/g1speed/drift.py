@@ -50,6 +50,8 @@ def drift_scores(records, stats):
 
 
 def push_scores(scores, gateway_url, env):
+    # every number becomes one gauge in a fresh registry, so the pushgateway holds exactly this
+    # run's values. the text fields (worst_feature) only go to the log
     registry = CollectorRegistry()
     for name, value in scores.items():
         if isinstance(value, (int, float)):

@@ -50,7 +50,7 @@ def test_predict_answers_three_speeds_with_the_full_model(served):
 
 def test_missing_joints_use_the_backup_model_and_are_counted(served):
     _, client = served
-    before = api.MISSING_JOINTS._value.get()
+    before = api.MISSING_JOINTS._value.get()  # the counter value straight from the metric object
     answer = client.post("/predict", json=request_body(with_joints=False)).json()
     assert answer["model"] == "imu"
     assert api.MISSING_JOINTS._value.get() == before + 1

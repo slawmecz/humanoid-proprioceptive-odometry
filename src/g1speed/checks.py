@@ -27,6 +27,8 @@ def psi(train_edges, live_values):
     live_values = np.asarray(live_values, dtype=float)
     if len(live_values) == 0:
         return 0.0
+    # the outer edges are the min and max of the training data, a live value outside them still
+    # lands in the first or the last bin. searchsorted gives the bin of every value, bincount counts
     inner_edges = np.asarray(train_edges[1:-1])
     counts = np.bincount(np.searchsorted(inner_edges, live_values), minlength=len(inner_edges) + 1)
     actual = counts / len(live_values) + PSI_EPS

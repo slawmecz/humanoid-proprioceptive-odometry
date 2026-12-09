@@ -10,6 +10,7 @@ PUSHGATEWAY = "pushgateway:9091"
 
 
 def report_run(dag_id, failed):
+    # 1 or 0 for this dag at the pushgateway, the TrainingRunFailed alert watches it
     registry = CollectorRegistry()
     Gauge("g1speed_dag_failed", "1 when the last run of the dag failed", ["dag"], registry=registry).labels(
         dag=dag_id

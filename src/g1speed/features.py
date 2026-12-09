@@ -76,6 +76,8 @@ def window_features(frames, window_frames, stride_frames):
     stacked = pl.concat(
         [frames.with_columns(window=pl.col("frame") // stride_frames - k) for k in range(copies)]
     )
+    # the shifted copies give the first frames negative window numbers, those windows would start
+    # before the clip
     stacked = stacked.filter(pl.col("window") >= 0)
     table = stacked.group_by("window").agg(window_aggregations(frames)).sort("window")
     # the last windows at the end of a clip are not full, drop them

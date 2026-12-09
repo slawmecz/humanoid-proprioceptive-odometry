@@ -22,6 +22,7 @@ def acceptance_check(settings):
     newest = max(featurize.features_dir(settings).glob("*.parquet"))
     x = pl.read_parquet(newest).select(model["features"]["full"]).head(N_WINDOWS).to_numpy()
     times, finite = [], True
+    # one window at a time, the way the api does it, and the time of every answer
     for row in x:
         start = time.perf_counter()
         speed = [m.predict(row.reshape(1, -1))[0] for m in model["full"]]
