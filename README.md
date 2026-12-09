@@ -24,39 +24,79 @@ https://slawmecz.github.io/humanoid-proprioceptive-odometry/
 
 ## Running it
 
-Needs Docker, kind, kubectl, make and Python 3.12. On Windows use WSL. The quick check takes about
-ten minutes and needs no data; the full system needs the dataset (847 MB).
-
-Quick check:
+Needs Docker, kind, kubectl, make, curl and Python 3.12. On Windows run everything inside WSL
+(Docker Desktop with the WSL integration on), with the repository in the Linux home folder. The
+quick check takes about ten minutes and needs no data. The full system downloads the dataset
+(847 MB) and takes about twenty minutes more. It uses the ports 3000, 4242, 8080, 8081, 9090, 9091
+and 9093 (the integration test 8010 and 9095), so these have to be free.
 
 ```
-make setup            # python venv (make setup PYTHON=python3.12 if python3 is another version)
+git clone https://github.com/slawmecz/humanoid-proprioceptive-odometry.git
+cd humanoid-proprioceptive-odometry
+```
+
+**Quick check**
+
+```
+make setup            # python venv in .venv (make setup PYTHON=python3.12 if python3 is another version)
 make test             # unit tests with coverage
 make build            # the two images: g1speed (api, batch, tests) and g1speed-airflow
-make compose-test     # integration test on fake data
+make compose-test     # integration test: fake data -> pipeline -> api -> prometheus, in docker compose
 ```
 
-Full system:
+What you should see: `make test` ends with all tests passed, 3 skipped (the integration tests, they
+need the running stack) and `TOTAL ... 100%`. `make compose-test` ends with `3 passed` and removes
+its containers again.
+
+**Full system** (after the quick check, it needs the venv and the two images)
 
 ```
 make download         # the dataset from hugging face into data/raw
-make stack-up         # airflow (localhost:4242), pushgateway, alertmanager (9093), grafana (3000)
-make cluster-up       # kind cluster with prometheus (9090), namespaces acc and prod
+make stack-up         # airflow (localhost:4242), pushgateway (9091), alertmanager (9093), grafana (3000)
+make cluster-up       # kind cluster with prometheus (localhost:9090), namespaces acc and prod
 make load-image       # the api image into the cluster
 make arrive           # 12 recordings "arrive" in data/landing, a few per session (run it again for more)
 ```
 
-Then trigger `g1speed_training` in Airflow at localhost:4242 (or `APP_ENV=acc make pipeline`, the
-same four steps on the laptop), and:
+`make arrive` prints `arrived <recording>` for each of them. Now train: open Airflow at
+localhost:4242 (no login), press the play button of `g1speed_training` and wait until its five
+tasks are green (about two minutes). The new model is then in the acceptance store, `work/models/acc`.
 
 ```
-make deploy-acc       # api pods in acc, localhost:8081
-make promote          # accepted model -> production store, prod pods rolled one by one (localhost:8080)
-make load-test        # 20 robots for 30 seconds, from inside the cluster
-sh scripts/chaos_monkey.sh prod 10            # kills a prod pod every 10 s
-make replay CLIP=data/landing/<clip>          # one robot talking to the api, 20 windows per second
-make cluster-down; make stack-down
+make deploy-acc               # api pods in acc (localhost:8081)
+make promote                  # accepted model -> production store, prod pods rolled one by one (localhost:8080)
+curl localhost:8080/health    # {"status":"ok","model_version":"<date_time>","env":"prod"}
+make load-test                # 20 robots, one request per second each, for 30 s, from inside the cluster
 ```
+
+The load test prints the number of requests, the success rate and the response times. It fails
+when fewer than 99 % of the requests succeed or the 95th percentile is above 200 ms. In my runs:
+success rate 1.000, p95 between 50 and 70 ms.
+
+To watch it work, in a second terminal:
+
+```
+ls data/landing                               # the recordings that arrived
+make replay CLIP=data/landing/<recording>     # one robot sends its recording, up to 20 windows per second
+sh scripts/chaos_monkey.sh prod 10            # kills a prod pod every 10 s, stop it with ctrl+c
+```
+
+The replay prints the estimated speed of every window and its error against the LiDAR speed. With
+the chaos monkey running it keeps getting answers. Grafana (localhost:3000, no login, dashboard
+"Humanoid speed api") fills up while the replay runs. The drift panel fills after the hourly drift
+check, or trigger `g1speed_drift_check` in Airflow by hand. `g1speed_batch_scoring` (every night, or
+by hand) writes the estimated speeds of every recording to `work/scores`. Alerts are at
+localhost:9090/alerts and in Alertmanager (localhost:9093).
+
+To stop everything:
+
+```
+make cluster-down
+make stack-down
+```
+
+To start again from zero also remove `work` and `data/landing` (with sudo: the API pods write their
+request logs as root).
 
 ## The idea
 
