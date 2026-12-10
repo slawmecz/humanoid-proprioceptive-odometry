@@ -214,21 +214,22 @@
     row (robots served, how often the second opinion disagrees with the LiDAR by more than 0.15 m/s, per
     robot). Nine alert rules go to Alertmanager.</p>
   <figure>
-    <img src="img/grafana.jpg" alt="Grafana dashboard, system and data rows, fifteen minutes of replayed robots" loading="lazy">
-    <figcaption>System and data rows during fifteen minutes with seven replayed robots: two production pods, one
-      model version live, requests per pod, p95 response time against the 200 ms limit (one short spike while
-      the same laptop was also training a model), 0 % errors, drift PSI of the live features under the warning
-      line at 5.</figcaption>
+    <img src="img/grafana.jpg" alt="Grafana dashboard, system and data rows, fifteen minutes of three replayed robots" loading="lazy">
+    <figcaption>System and data rows during fifteen minutes with three replayed robots: two production pods, one
+      model version live, requests per pod, p95 response time against the 200 ms limit (just above it in the
+      first minute, then 65 to 130 ms; the alert only fires after five minutes above it), 0 % errors, the last
+      training run succeeded, drift PSI of the live data far under the warning line at 5 (one drift check near
+      the end of the window).</figcaption>
   </figure>
   <figure>
-    <img src="img/grafana_model.jpg" alt="Grafana dashboard, data and model rows" loading="lazy">
-    <figcaption>Model row: predicted forward speed, live error against the robots' LiDAR speed (about 0.035 m/s
-      here, warning at 0.15), and the predicted speed while a robot stands still, per robot (a few mm/s,
-      warning at 0.15).</figcaption>
+    <img src="img/grafana_model.jpg" alt="Grafana dashboard, model row" loading="lazy">
+    <figcaption>Model row, same fifteen minutes: predicted forward speed, live error against the robots' LiDAR
+      speed (0.041 to 0.045 m/s, warning at 0.15), and the predicted speed while a robot stands still, per robot
+      (mostly under 0.01 m/s, a few short peaks up to 0.045 m/s, warning at 0.15).</figcaption>
   </figure>
   <figure>
     <img src="img/grafana_business.jpg" alt="Grafana dashboard, business row" loading="lazy">
-    <figcaption>Business row with three replayed robots: robots served, the share of answers that disagree with
+    <figcaption>Business row, same fifteen minutes: robots served, the share of answers that disagree with
       the LiDAR by more than 0.15 m/s, and the disagreements per robot. The new robot 11083, which the model never
       saw in training, disagrees far more often than the two development robots.</figcaption>
   </figure>
