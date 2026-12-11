@@ -14,10 +14,9 @@ Course project for Engineering ML (University of Amsterdam), December 2026.
 
 A company runs a fleet of G1 robots. Each robot measures its speed with LiDAR (a laser scanner, from
 its scans the robot computes how it moved), but LiDAR fails in dust or smoke and in long empty
-corridors (every scan looks the same there), and sensors break.
-The company wants a second estimate from the body sensors only: a robot sends one second of sensor
-data and gets its speed back, and the team sees when the two disagree. The robots are simulated by a
-script that plays recorded data back.
+corridors (every scan looks the same there), and sensors break. The company wants a second estimate
+from the body sensors only: a robot sends one second of sensor data and gets its speed back, and the
+team sees when the two disagree. The robots are simulated by a script that plays recorded data back.
 
 Requirements:
 
@@ -32,9 +31,10 @@ Requirements:
 
 You need Docker Desktop, kind (Kubernetes inside Docker), kubectl (the command line tool for
 Kubernetes), make, curl and Python 3.12. Docker Desktop because the monitoring reaches the laptop
-through the name `host.docker.internal`, plain Docker on Linux doesn't have it. On Windows run everything in WSL (Linux inside Windows, turn on the WSL
-integration in Docker Desktop) with the repo in the Linux home folder. The ports 3000, 4242, 8080,
-8081, 9090, 9091 and 9093 must be free (8010 and 9095 for the integration test).
+through the name `host.docker.internal`, plain Docker on Linux doesn't have it. On Windows run
+everything in WSL (Linux inside Windows, turn on the WSL integration in Docker Desktop) with the repo
+in the Linux home folder. The ports 3000, 4242, 8080, 8081, 9090, 9091 and 9093 must be free (8010 and
+9095 for the integration test).
 
 ```
 git clone https://github.com/slawmecz/humanoid-proprioceptive-odometry.git
@@ -149,9 +149,8 @@ the alert at 5 after replaying known data: moving robots give about 0.7, a robot
 random sensor data 11.
 
 Tests: `make test` (pytest on small fake data, 100 % coverage = the tests run every line of the code
-in `src/`) and
-`make compose-test` (integration tests in Docker Compose). GitHub Actions (runs them on GitHub's
-computers) runs both on every push.
+in `src/`) and `make compose-test` (integration tests in Docker Compose). GitHub Actions (runs them
+on GitHub's computers) runs both on every push.
 
 ## Results
 
