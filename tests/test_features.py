@@ -10,7 +10,7 @@ def test_frames_table_has_one_row_per_frame_and_all_columns():
     frames = features.frames_table(imu, joints, velocity, time_ns)
     assert frames.height == 7
     assert "acc_x" in frames.columns and "q_28" in frames.columns and "vel_z" in frames.columns
-    assert frames["dt_ms"][0] == 5 and frames["dt_ms"][6] == 0
+    assert frames["dt_ms"][0] == 5 and frames["dt_ms"][6] == 0  # 5 ms steps (200 Hz), the last frame 0
 
 
 def test_window_count_and_overlap():
@@ -19,6 +19,7 @@ def test_window_count_and_overlap():
     table = features.window_features(frames, window_frames=10, stride_frames=5)
     # windows end at frame 9, 14, 19, 24, 29 -> 5 full windows
     assert table["end_frame"].to_list() == [9, 14, 19, 24, 29]
+    # column 0 is the window number, then the features in the order of feature_names()
     assert list(table.columns[1 : 1 + len(features.feature_names())]) == features.feature_names()
 
 
@@ -29,6 +30,7 @@ def test_window_values_match_a_plain_numpy_recompute():
     second = table.row(1, named=True)  # frames 5..14
     part = slice(5, 15)
     assert np.isclose(second["acc_x_mean"], imu[part, 0].mean())
+    # ddof=1: polars' std divides by n - 1, numpy's by n unless told
     assert np.isclose(second["acc_x_std"], imu[part, 0].std(ddof=1))
     assert np.isclose(second["gyro_z_max"], imu[part, 5].max())
     assert np.isclose(second["dq_3_absmean"], np.abs(joints[part, 3, 1]).mean())
@@ -41,7 +43,7 @@ def test_gap_is_the_biggest_time_step_in_the_window():
     time_ns[12:] += 60_000_000  # a 60 ms hole between frame 11 and 12
     frames = features.frames_table(imu, joints, velocity, time_ns)
     table = features.window_features(frames, window_frames=10, stride_frames=10)
-    assert table["gap_ms"].to_list() == [5, 65]
+    assert table["gap_ms"].to_list() == [5, 65]  # the second window has the 5 + 60 ms step
     # the hole sits between two windows when the window border is exactly there
     table = features.window_features(frames, window_frames=12, stride_frames=12)
     assert table["gap_ms"].to_list() == [5]

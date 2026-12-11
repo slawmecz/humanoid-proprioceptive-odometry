@@ -32,7 +32,7 @@ def main():
     table = train.load_features(settings)
     is_new_robot = pl.col("robot") == NEW_ROBOT
     is_paper_test = pl.col("clip") == PAPER_TEST_CLIP
-    development = table.filter(~is_new_robot & ~is_paper_test)
+    development = table.filter(~is_new_robot & ~is_paper_test)  # ~ = not, & = and
     tests = {"new_robot_11083": table.filter(is_new_robot), "paper_test_clip": table.filter(is_paper_test)}
     results = {"train_windows": development.height, "train_clips": development["clip"].n_unique()}
     baseline = development.select(train.TARGETS).to_numpy().mean(axis=0)
@@ -43,7 +43,7 @@ def main():
         models = train.fit_models(
             development.select(cols).to_numpy(),
             development.select(train.TARGETS).to_numpy(),
-            settings["model_settings"][1],
+            settings["model_settings"][1],  # the winner of the model selection (lr 0.05)
         )
         for test_name, test_table in tests.items():
             results[f"{name}__{test_name}"] = evaluate(models, cols, test_table)

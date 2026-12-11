@@ -1,5 +1,6 @@
 # prometheus runs inside the cluster so it can scrape every api pod, not just one behind the service.
 # its config and alert rules come from a configmap made from infra/telemetry (see the Makefile)
+# a service account = an identity for the prometheus pod, the role below lets it list the pods
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -11,10 +12,11 @@ kind: ClusterRole
 metadata:
   name: prometheus
 rules:
-  - apiGroups: [""]
+  - apiGroups: [""]   # "" = the core api group, where pods are
     resources: ["pods"]
     verbs: ["get", "list", "watch"]
 ---
+# gives the role above to the prometheus service account (cluster wide, so acc and prod both)
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
@@ -43,7 +45,7 @@ spec:
       labels:
         app: prometheus
     spec:
-      serviceAccountName: prometheus
+      serviceAccountName: prometheus   # runs as the account above, so it may list the pods
       containers:
         - name: prometheus
           image: prom/prometheus:v3.5.0
@@ -53,7 +55,7 @@ spec:
             - containerPort: 9090
           volumeMounts:
             - name: config
-              mountPath: /etc/prometheus
+              mountPath: /etc/prometheus   # every key of the configmap becomes a file in here
       volumes:
         - name: config
           configMap:
@@ -65,7 +67,7 @@ metadata:
   name: prometheus
   namespace: monitoring
 spec:
-  type: NodePort
+  type: NodePort       # a fixed port on the node, kind passes it on to the laptop
   selector:
     app: prometheus
   ports:

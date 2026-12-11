@@ -2,9 +2,9 @@
 # mail here, a real team would add a receiver with their chat or on-call tool
 route:
   receiver: team
-  group_by: [alertname, severity]
-  group_wait: 10s
-  repeat_interval: 1h
+  group_by: [alertname, severity]   # alerts with the same name and severity come as one message
+  group_wait: 10s                   # wait 10 s to collect the alerts of a group before sending
+  repeat_interval: 1h               # an alert that keeps firing is sent again every hour
 
 receivers:
-  - name: team
+  - name: team   # no settings = it goes nowhere, only the alertmanager ui shows it

@@ -12,7 +12,7 @@ def current_version(store):
     pointer = Path(store) / "current.txt"
     if not pointer.exists():
         return None
-    return pointer.read_text().strip()
+    return pointer.read_text().strip()  # strip drops a newline at the end, e.g. from an editor
 
 
 def current_dir(store):
@@ -38,7 +38,7 @@ def copy_version(model_dir, store):
     # the copy goes to a temp folder first and is renamed when complete
     if not target.exists():
         tmp = Path(store) / (version + "_tmp")
-        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.rmtree(tmp, ignore_errors=True)  # a leftover of a copy that crashed halfway, if any
         shutil.copytree(model_dir, tmp)
         os.replace(tmp, target)
     return version

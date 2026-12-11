@@ -23,7 +23,7 @@ def main():
     is_test = {n: any(n.startswith(p) for p in settings["test_prefixes"]) for n in clips}
     dev = [clips[n] for n in clips if not is_test[n]]
     stacked = np.vstack([sm.channels(c) for c in dev])
-    mean, std = stacked.mean(axis=0), stacked.std(axis=0) + 1e-6
+    mean, std = stacked.mean(axis=0), stacked.std(axis=0) + 1e-6  # + 1e-6: no division by 0
     net = sm.fit(dev, mean, std)
     result = {n: sm.per_sample_ave(net, clips[n], mean, std) for n in clips if is_test[n]}
     for name, ave in result.items():

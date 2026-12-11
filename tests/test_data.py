@@ -40,7 +40,7 @@ def test_broken_clip_lists_every_problem(tmp_path):
     clip = data.load_clip(write_clip(tmp_path / "a_walk_1", n_frames=5))
     clip["joints"] = clip["joints"][:4, :12]  # too short and only 12 joints
     clip["imu"][0, 0] = np.nan
-    clip["time_ns"][2] = 0
+    clip["time_ns"][2] = 0  # frame 2 is now earlier than frame 1
     problems = data.check_clip(clip)
     assert "arrays have different lengths" in problems
     assert "joints are not 29 x 3" in problems
@@ -60,6 +60,7 @@ def test_empty_clip_is_not_a_problem():
 
 def test_download_calls_hugging_face(monkeypatch, tmp_path):
     calls = []
+    # a fake download that only remembers its arguments
     monkeypatch.setattr(data, "snapshot_download", lambda **kw: calls.append(kw))
     data.download_raw(tmp_path)
     assert calls[0]["repo_id"] == data.DATASET

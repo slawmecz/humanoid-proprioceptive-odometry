@@ -6,6 +6,7 @@ import polars as pl
 from g1speed import featurize, ingest, model_store, publish, train
 from tests.mock_clip import write_clip
 
+# a small config for the tests, make_settings fills in the paths
 SETTINGS = {
     "data_dir": None,
     "work_dir": None,
@@ -23,7 +24,7 @@ SETTINGS = {
 
 
 def make_settings(tmp_path):
-    settings = dict(SETTINGS)
+    settings = dict(SETTINGS)  # a copy, so a test cannot change it for the others
     settings["data_dir"] = str(tmp_path / "landing")
     settings["work_dir"] = str(tmp_path / "work")
     settings["model_store"] = str(tmp_path / "work" / "models" / "acc")
@@ -41,6 +42,7 @@ def test_ingest_remembers_good_and_bad_clips(tmp_path):
     settings = make_settings(tmp_path)
     make_landing(tmp_path)
     broken = write_clip(tmp_path / "landing" / "robot1_walk_day1_9", n_frames=5, seed=9)
+    # joints for 4 frames but 5 frames of the rest, the check must refuse it
     np.save(broken / "joints.npy", np.zeros((4, 29, 3), dtype=np.float32))
     good = ingest.ingest(settings)
     assert len(good) == 4
@@ -71,6 +73,7 @@ def test_featurize_drops_windows_with_a_hole(tmp_path):
     time_ns[15:] += 100_000_000  # 100 ms hole in the middle
     np.save(clip / "time_ns.npy", time_ns)
     table = featurize.featurize_clip(clip, settings)
+    # the window of frames 10-19 has the hole (between 14 and 15) inside, it is dropped
     assert table["end_frame"].to_list() == [9, 14, 24, 29]
 
 
@@ -93,7 +96,7 @@ def test_training_writes_a_candidate_with_all_files(tmp_path):
     assert metrics["sessions"] == ["robot1_walk_day1", "robot2_walk_day1"]
     assert set(metrics["mae_full_per_session"]) == set(metrics["sessions"])
     stats = json.loads((folder / "stats.json").read_text())
-    assert len(stats["acc_x_mean"]) == train.PSI_BINS + 1
+    assert len(stats["acc_x_mean"]) == train.PSI_BINS + 1  # 11 edges for 10 bins
     assert publish.candidate_dir(settings) == folder
 
 
@@ -126,6 +129,7 @@ def test_mae_and_baseline_are_plain_means():
             "vel_z": [0.0, 0.0, 0.0, 0.0],
         }
     )
+    # s1 is off by 1 (guess 1, truth 0 and 2), s2 by 0 (guess 1, truth 1 and 1): mean 0.5
     assert train.baseline_mae(dev) == [0.5, 0.0, 0.0]
 
 
@@ -134,7 +138,7 @@ def fake_candidate(folder, version, mae_full, mae_baseline):
     (folder / "metrics.json").write_text(
         json.dumps({"version": version, "mae_full": mae_full, "mae_baseline": mae_baseline})
     )
-    (folder / "model_full.joblib").write_text("x")
+    (folder / "model_full.joblib").write_text("x")  # a fake model file, only to see that it gets copied
     return folder
 
 
@@ -145,6 +149,7 @@ def test_publish_gate_needs_better_than_baseline_and_live_model(tmp_path):
     first = fake_candidate(tmp_path / "c2", "v2", [0.1, 0.1, 0.1], [0.2, 0.2, 0.2])
     assert publish.publish(first, store) is True
     assert model_store.current_version(store) == "v2"
+    # the same error as the live model is not better
     not_better = fake_candidate(tmp_path / "c3", "v3", [0.1, 0.1, 0.1], [0.2, 0.2, 0.2])
     assert publish.publish(not_better, store) is False
     better = fake_candidate(tmp_path / "c4", "v4", [0.05, 0.05, 0.05], [0.2, 0.2, 0.2])

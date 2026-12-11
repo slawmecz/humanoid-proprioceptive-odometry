@@ -23,7 +23,7 @@ PART_NAMES = [
 
 
 def fake_arrays(n_frames, seed=0):
-    rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(seed)  # fixed seed = the same fake data on every run
     imu = rng.normal(size=(n_frames, 6)).astype(np.float32)
     imu[:, 2] += 9.81  # a resting robot measures gravity on the z axis
     # the fake speed follows the acceleration a bit, so a model has something to learn: on pure
@@ -38,11 +38,13 @@ def write_clip(folder, n_frames=50, seed=0, done=True):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     imu, velocity, joints, time_ns = fake_arrays(n_frames, seed)
+    # like the real imus.npy: 14 parts x frames x 9 values (acc, gyro, speed), stored as float16
     imus = np.zeros((len(PART_NAMES), n_frames, 9), dtype=np.float16)
-    imus[0, :, 0:6] = imu
+    imus[0, :, 0:6] = imu  # part 0 = the pelvis, the only part the code reads
     imus[0, :, 6:9] = velocity
     np.save(folder / "imus.npy", imus)
     np.save(folder / "joints.npy", joints)
+    # the pipeline never reads pose.npy, it is only here so the folder looks like a real one
     np.save(folder / "pose.npy", np.zeros((len(PART_NAMES), n_frames, 7), dtype=np.float32))
     np.save(folder / "time_ns.npy", time_ns)
     (folder / "spec.json").write_text(json.dumps({"names": PART_NAMES, "length": n_frames}))

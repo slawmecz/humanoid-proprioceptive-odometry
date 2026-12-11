@@ -39,9 +39,10 @@ def per_sample_ave(model, clip_dir, settings, which):
 def paper_results():
     rows = {}
     for path in sorted((RESULTS / "ssio").glob("*.json")):
-        run, test_set = path.stem.split("__")
+        run, test_set = path.stem.split("__")  # e.g. "ssio__test" -> "ssio", "test"
         aves = [seq["AVE"] for seq in json.loads(path.read_text())]
         rows[f"paper {run}"] = rows.get(f"paper {run}", {})
+        # the *_joints files are runs on the same test clips, so they share the column
         rows[f"paper {run}"][test_set.replace("_joints", "")] = float(np.mean(aves))
     return rows
 

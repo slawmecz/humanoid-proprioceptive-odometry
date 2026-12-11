@@ -2,7 +2,7 @@ from g1speed import settings
 
 
 def test_dev_is_the_default_environment(monkeypatch):
-    monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.delenv("APP_ENV", raising=False)  # raising=False: no error when it is not set anyway
     assert settings.load_settings()["env"] == "dev"
 
 

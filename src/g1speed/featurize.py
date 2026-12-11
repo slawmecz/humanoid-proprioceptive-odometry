@@ -29,6 +29,7 @@ def featurize_clip(clip_dir, settings):
     # a hole in the recording inside a window would mix two different moments, drop those
     table = table.filter(pl.col("gap_ms") <= settings["max_gap_ms"])
     robot, session = clip_session(clip_dir.name)
+    # pl.lit = the same value in every row: which clip, robot and session each window comes from
     return table.with_columns(clip=pl.lit(clip_dir.name), robot=pl.lit(robot), session=pl.lit(session))
 
 

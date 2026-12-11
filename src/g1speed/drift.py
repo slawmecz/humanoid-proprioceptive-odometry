@@ -18,10 +18,10 @@ HOURS_BACK = 1
 
 def recent_records(request_dir, hours_back=HOURS_BACK):
     # the api writes one file per pod and hour, take the files touched in the last hours
-    oldest = time.time() - hours_back * 3600
+    oldest = time.time() - hours_back * 3600  # now in seconds since 1970, minus the hours
     records = []
     for path in sorted(Path(request_dir).glob("*.jsonl")):
-        if path.stat().st_mtime >= oldest:
+        if path.stat().st_mtime >= oldest:  # st_mtime = when the file was last written
             records += [json.loads(line) for line in path.read_text().splitlines()]
     return records
 
@@ -31,12 +31,13 @@ def drift_scores(records, stats):
     # per predicted speed axis
     full = [r for r in records if r["model"] == "full"]
     scores = {"live_requests": len(records), "full_requests": len(full)}
+    # {feature name: psi} for every feature, the pred_ columns are done below
     feature_psi = {
         name: checks.psi(stats[name], [r["features"][name] for r in full])
         for name in stats
         if not name.startswith("pred_")
     }
-    worst = max(feature_psi, key=feature_psi.get)
+    worst = max(feature_psi, key=feature_psi.get)  # the name with the highest psi
     # one hour of a few robots never covers all motions of the training set, so single features
     # always look shifted. the mean over all features is what the alert looks at, the worst one is info
     scores["mean_feature_psi"] = float(np.mean(list(feature_psi.values())))
@@ -58,6 +59,7 @@ def push_scores(scores, gateway_url, env):
             Gauge(f"g1speed_drift_{name}", "drift check result", ["env"], registry=registry).labels(
                 env=env
             ).set(value)
+    # job = the group on the pushgateway, every push replaces what this job pushed before
     push_to_gateway(gateway_url, job="g1speed_drift", registry=registry)
 
 

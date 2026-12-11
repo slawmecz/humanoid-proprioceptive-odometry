@@ -51,7 +51,7 @@ def promote(from_store, to_store):
 
 def candidate_dir(settings):
     store = Path(settings["work_dir"]) / "models" / "candidate"
-    return store / model_store.current_version(store)
+    return store / model_store.current_version(store)  # the newest candidate, train.py writes current.txt
 
 
 if __name__ == "__main__":

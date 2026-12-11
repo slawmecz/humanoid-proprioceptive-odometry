@@ -18,12 +18,13 @@ def main():
     settings = load_settings()
     clip_dir = Path(settings["data_dir"]) / CLIP
     spec = json.loads((clip_dir / "spec.json").read_text())
+    # ::EVERY = every 20th frame, :3 = the position x y z (the other 4 numbers are the rotation)
     pose = np.load(clip_dir / "pose.npy")[:, ::EVERY, :3]  # (14 parts, frames, xyz)
     pose = pose - pose[0, 0]  # start with the pelvis at the origin
     scores = batch_score.score_clip(model_store.load_model("work/models/prod"), clip_dir, settings)
     windows = [
         {
-            "t": round(row["end_frame"] / 200, 2),
+            "t": round(row["end_frame"] / 200, 2),  # frame number / 200 Hz = seconds
             "pred": [round(row[f"pred_vel_{a}"], 3) for a in "xyz"],
             "true": [round(row[f"vel_{a}"], 3) for a in "xyz"],
         }
@@ -37,7 +38,7 @@ def main():
         "windows": windows,
     }
     OUT.parent.mkdir(exist_ok=True)
-    OUT.write_text(json.dumps(out, separators=(",", ":")))
+    OUT.write_text(json.dumps(out, separators=(",", ":")))  # no spaces, a smaller file
     print(
         "wrote",
         OUT,

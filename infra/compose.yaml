@@ -5,24 +5,28 @@ services:
 
   airflow:
     image: g1speed-airflow:latest
-    command: airflow standalone
+    command: airflow standalone   # all airflow parts (scheduler, web ui, ...) in one container
     # runs as the laptop user (set by make stack-up), so the files it writes into work/ are yours
     # and the laptop can read and copy them (linux keeps the owner on a mounted folder)
+    # ${AIRFLOW_UID:-50000} = that variable, or 50000 (the image's own user); :0 = group root, airflow needs it
     user: "${AIRFLOW_UID:-50000}:0"
     ports:
-      - "4242:8080"
+      - "4242:8080"   # laptop port : container port, the airflow ui is on localhost:4242
     environment:
-      - _AIRFLOW_DB_MIGRATE=true
+      - _AIRFLOW_DB_MIGRATE=true   # creates or updates airflow's own database at start
       - AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS=true  # local only, no login screen
-      - AIRFLOW__CORE__LOAD_EXAMPLES=false
-      - APP_ENV=acc
+      - AIRFLOW__CORE__LOAD_EXAMPLES=false   # no example dags in the ui
+      - APP_ENV=acc   # the training dag publishes to acceptance, the other dags switch to prod
     volumes:
-      - ../dags:/opt/airflow/dags
+      - ../dags:/opt/airflow/dags   # laptop folder : container folder, paths are relative to this file
       - ../work:/work
       - ../data/landing:/work/landing
+    # start airflow only after the pushgateway's healthcheck passed
     depends_on:
       pushgateway:
         condition: service_healthy
+    # wget -q -O /dev/null = fetch the page quietly and throw it away, exit 1 = unhealthy.
+    # checked every 10 s, unhealthy after 12 fails in a row
     healthcheck:
       test: wget -q -O /dev/null http://localhost:8080/api/v2/monitor/health || exit 1
       interval: 10s
@@ -32,6 +36,7 @@ services:
     image: prom/pushgateway:v1.11.1
     ports:
       - "9091:9091"
+    # /-/ready answers when the pushgateway is ready
     healthcheck:
       test: wget -q -O /dev/null http://localhost:9091/-/ready || exit 1
       interval: 5s
@@ -48,9 +53,10 @@ services:
     image: grafana/grafana:12.4.16
     ports:
       - "3000:3000"
+    # no login screen and everyone is admin, only ok on the laptop
     environment:
       - GF_AUTH_ANONYMOUS_ENABLED=true
       - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
     volumes:
-      - ./telemetry/grafana/provisioning:/etc/grafana/provisioning
-      - ./telemetry/grafana/dashboards:/var/lib/grafana/dashboards
+      - ./telemetry/grafana/provisioning:/etc/grafana/provisioning   # datasource and dashboard setup, read at start
+      - ./telemetry/grafana/dashboards:/var/lib/grafana/dashboards   # the dashboard json files

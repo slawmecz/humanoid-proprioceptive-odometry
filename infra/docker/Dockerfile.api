@@ -1,8 +1,11 @@
 # the app image: runs the http api, the batch jobs and the integration tests
 FROM python:3.12-slim
 
+# every command below runs in /app (docker makes the folder)
 WORKDIR /app
+# the requirements before the code: docker keeps the pip install layer cached while only the code changes
 COPY requirements.txt requirements-api.txt requirements-dev.txt ./
+# --no-cache-dir: pip keeps no copy of the downloads, the image stays smaller
 RUN pip install --no-cache-dir -r requirements.txt -r requirements-api.txt -r requirements-dev.txt
 
 COPY src src
@@ -11,9 +14,14 @@ COPY configs configs
 COPY tests tests
 # dags only for the dag tests, airflow has its own image
 COPY dags dags
+# pytest, coverage, ruff and isort read their settings from here
 COPY pyproject.toml .
 
+# src for the g1speed package, /app for scripts and tests
 ENV PYTHONPATH=/app/src:/app
+# only the default: compose and the kubernetes configmap set their own
 ENV APP_ENV=prod
 
+# the list form starts uvicorn without a shell in between, so it gets the stop signal itself.
+# --host 0.0.0.0 = listen on all network interfaces, not only inside the container
 CMD ["uvicorn", "g1speed.api:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]

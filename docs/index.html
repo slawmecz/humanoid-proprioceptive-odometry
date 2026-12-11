@@ -64,8 +64,8 @@
   </div>
 
   <h2>Problem</h2>
-  <p>A humanoid robot normally measures its own speed with LiDAR odometry, which fails in dust, darkness or when the
-    sensor is blocked. This system provides an independent estimate from proprioceptive sensors only. One second of
+  <p>A humanoid robot normally measures its own speed with LiDAR odometry, which fails in dust or smoke, in long
+    featureless corridors or when the sensor is blocked. This system provides an independent estimate from proprioceptive sensors only. One second of
     sensor data (200 frames of pelvis acceleration and angular rate, plus angle, velocity and torque of 29 joints)
     is summarised into 140 window statistics, and one gradient boosting model per axis returns the forward, lateral
     and vertical speed. A second model trained on the IMU features alone answers when joint data is missing.</p>
@@ -82,26 +82,27 @@
     <tr><td>IMU only (backup model)</td><td class="num">0.197</td><td class="num">0.053</td><td class="num">0.037</td></tr>
     <tr><td>IMU + joints</td><td class="num">0.143</td><td class="num">0.053</td><td class="num">0.035</td></tr>
   </table>
-  <p class="note">Per held-out session the forward error ranges from 0.040 (familiar general motions) to 0.368 (dance,
-    a motion type the model never saw): within familiar motions the model is good, a new motion type costs a factor
-    of three or more.</p>
+  <p class="note">Per held-out session the forward error ranges from 0.040 (general motions) to 0.368 (dance);
+    the other five sessions lie between 0.07 and 0.18, so only the dance is far off. Sideways and up the robots
+    hardly move, so there the average speed is already a good guess and the model is not better than it.</p>
   <table>
     <tr><th>final test, error of the speed vector (m/s)</th><th class="num">baseline</th><th class="num">IMU only</th><th class="num">IMU + joints</th></tr>
     <tr><td>robot 11083, never seen in training (3 walking recordings)</td><td class="num">0.542</td><td class="num">0.230</td><td class="num">0.143</td></tr>
-    <tr><td>the paper's test clip (a familiar robot)</td><td class="num">0.429</td><td class="num">0.134</td><td class="num">0.061</td></tr>
+    <tr><td>the paper's test clip (a familiar robot, same session as 7 training recordings)</td><td class="num">0.429</td><td class="num">0.134</td><td class="num">0.061</td></tr>
   </table>
 
   <h2>Comparison with the paper</h2>
   <p>The dataset was released with SSIO, whose networks were run here with the authors' code and published
     checkpoints on the same recordings, and this model was scored with their metric (mean error of the velocity
-    vector per sample, m/s).</p>
+    vector per sample, m/s; the first half second of each recording has no prediction of this model and is not
+    scored).</p>
   <table>
     <tr><th></th><th>this project, pipeline model</th><th>this project, sequence network (experiment)</th><th>paper, supervised (AirIO)</th><th>paper, self-supervised (SSIO + PGD)</th></tr>
     <tr><td>model</td><td>gradient boosting on 140 window statistics</td><td>two 1D convolutions + bidirectional GRU, 174k parameters</td><td>1D convolutions + bidirectional GRU</td><td>same network</td></tr>
     <tr><td>needs speed labels</td><td>yes, about 20 minutes are enough</td><td>yes</td><td>yes</td><td>no</td></tr>
-    <tr><td>input</td><td>1 s of sensors</td><td>raw samples, 5 s windows in training</td><td>5.12 s of sensors</td><td>5.12 s of sensors</td></tr>
+    <tr><td>input</td><td>1 s of IMU and joints</td><td>raw IMU and joint samples, 5 s windows in training</td><td>5.12 s of IMU only</td><td>5.12 s of IMU only</td></tr>
     <tr><td>output</td><td>average speed of the second</td><td>speed every 45 ms</td><td>speed at every sample</td><td>speed at every sample</td></tr>
-    <tr><td>training</td><td>2 s per fit, laptop CPU</td><td>5 min, laptop CPU</td><td>128 epochs, batch 512, GPU</td><td>same, plus pose-graph solves on the GPU</td></tr>
+    <tr><td>training</td><td>2 s per fit, laptop CPU</td><td>5 min, laptop CPU</td><td>128 epochs, batch 512, GPU (paper, Table VI)</td><td>same, plus pose-graph solves on the GPU</td></tr>
     <tr><td>error per sample, paper's test clip</td><td class="num">0.195</td><td class="num">0.109</td><td class="num">0.086</td><td class="num">0.155</td></tr>
     <tr><td>error per sample, robot 11083</td><td class="num">0.218</td><td class="num">0.134</td><td class="num">0.083</td><td class="num">0.205</td></tr>
   </table>
@@ -111,27 +112,31 @@
     sequence network on the raw samples does: same seven folds, one fixed setting, no tuning, it brings the
     cross-validation error from 0.235 to 0.176 and lands at 0.109 and 0.134 on the test recordings, above the
     paper's supervised network and below its label-free ones, after five minutes of training on a laptop CPU.
+    It reads each test recording in one piece and in both directions, so it also uses samples that come later:
+    an offline result, it could not answer live like this.
     The rest of the gap is the paper's training recipe and its five seconds of context.</p>
   <p><strong>Why the pipeline keeps the tree model.</strong> It is explainable (the leg joints carry the speed
-    information, the arms contribute nothing), trains in seconds, needs twenty minutes of labels and meets the
+    information, the arms don't help), takes about 2 s per fit, needs twenty minutes of labels and meets the
     fleet requirements; on the robot it never saw it is on par with the paper's label-free models, which had that
     robot in their training data. The sequence network is the next step, not part of the system. The paper's
     actual contribution, training without any speed labels, is not reproduced here.</p>
 
   <h2>Findings</h2>
   <p><strong>Generalisation to a new robot.</strong> On the held-out robot the error is 2.3 times higher than on a
-    familiar one, but still almost four times lower than the baseline. The joint features help on both: without them
-    the error is 61 % higher on the new robot and more than twice as high on the familiar one. Robot 11083 only
-    walks, so robot and motion type are confounded in this number.</p>
-  <p><strong>The legs carry the speed information.</strong> In cross-validation, pelvis IMU alone 0.197 m/s,
-    plus the legs 0.135, plus legs and waist 0.132, all joints 0.143. Adding only the arms is worse than the IMU
+    familiar one, but still almost four times lower than the baseline. The joint sensors help on both test sets:
+    without them the error rises from 0.143 to 0.230 m/s on the new robot (61 % more) and from 0.061 to 0.134 m/s
+    on the familiar one (more than double). Robot 11083 only walks and the familiar clip shares its session with
+    seven training recordings, so robot, motion type and session are confounded in this number.</p>
+  <p><strong>The legs carry the speed information.</strong> Forward error in cross-validation: pelvis IMU alone 0.197 m/s,
+    plus the legs 0.135, plus legs and waist 0.132, all joints 0.143, so the arms even cost about 0.01. Adding only the arms is worse than the IMU
     alone (0.203). Permutation importance agrees: the mean velocity of one hip joint is the single most important
     feature, the arm features contribute nothing. A learning curve over the same folds shows that about twenty
     minutes of labelled recording already give the full accuracy of this model.</p>
   <p><strong>Label-free drift monitoring mainly reflects the motion mix.</strong> Comparing an hour of live requests
-    with the training distribution (PSI over the 140 features) gives 0.7 for a moving robot, 2.8 for a robot that
+    with the training distribution (mean PSI over the 140 features) gives 0.7 for a moving robot, 2.8 for a robot that
     mostly stands still, and 11 for random sensor data. The alert threshold of 5 therefore catches sensor faults or
-    a very different robot, not subtle shifts; the live error against the robot's own LiDAR speed covers those.</p>
+    a very different robot, not subtle shifts; the live error against the robot's own LiDAR speed covers those. The
+    load test sends random sensor data, so it raises this alert too.</p>
 
   <h2>System</h2>
 <svg class="diagram" viewBox="0 0 840 470" role="img" aria-label="system diagram">
@@ -143,7 +148,7 @@
   <g font-size="13" fill="currentColor">
     <!-- training pipeline -->
     <rect x="230" y="20" width="590" height="90" rx="8" class="band"/>
-    <text x="245" y="40">Training pipeline, Airflow, every night (also batch scoring at 04:00 and an hourly drift check)</text>
+    <text x="245" y="40">Training pipeline in Airflow, nightly (plus batch scoring 04:00 UTC, drift check hourly)</text>
     <g class="box">
       <rect x="245" y="55" width="80" height="40" rx="6"/><text x="285" y="80" text-anchor="middle">ingest</text>
       <rect x="339" y="55" width="125" height="40" rx="6"/><text x="401" y="80" text-anchor="middle">features (Polars)</text>
@@ -169,7 +174,7 @@
     <!-- robots and api -->
     <g class="box">
       <rect x="20" y="300" width="120" height="80" rx="6"/>
-      <text x="80" y="335" text-anchor="middle">robots</text><text x="80" y="355" text-anchor="middle" class="label">simulated, replay.py</text>
+      <text x="80" y="335" text-anchor="middle">robots</text><text x="80" y="355" text-anchor="middle" class="label">arrive.py, replay.py</text>
       <rect x="230" y="300" width="470" height="80" rx="6"/>
       <text x="465" y="327" text-anchor="middle">API, FastAPI on Kubernetes (kind)</text>
       <text x="465" y="347" text-anchor="middle" class="label">2 pods, probes, rolling update, same feature code as training</text>
@@ -199,11 +204,13 @@
     </g>
   </g>
 </svg>
-  <p>Python, pytest (59 tests, 100 % coverage), Polars, scikit-learn, Docker and Docker Compose, Airflow, FastAPI,
+  <p>Python, pytest (61 unit tests and 3 integration tests, 100 % coverage of src/), Polars, scikit-learn, Docker and Docker Compose, Airflow, FastAPI,
     Kubernetes (kind), Prometheus with Alertmanager, Grafana. Four environments (dev, test, acc, prod) with one
-    config file each. A candidate model is published only if it beats the baseline and the live model, and reaches
+    config file each. A candidate model is published only if its cross-validation error beats the baseline and the current
+    acceptance model, and reaches
     production through a rolling update: 278 health checks during a rollout, 0 failures. Twenty robots sending one
-    request per second: p95 of 67 ms from inside the cluster. With a pod killed every ten seconds, all 619 requests
+    request per second: p95 of 54 to 124 ms over three runs, measured inside the cluster. With the newest pod
+    deleted every ten seconds, all 619 requests
     of the same load test were still answered (p95 164 ms); the robot client retries on top of that.</p>
 
   <h2>Monitoring</h2>
@@ -218,14 +225,14 @@
     <img src="img/grafana.jpg" alt="Grafana dashboard, system and data rows, fifteen minutes of three replayed robots" loading="lazy">
     <figcaption>System and data rows during fifteen minutes with three replayed robots: two production pods, one
       model version live, requests per pod, p95 response time against the 200 ms limit (just above it in the
-      first minute, then 65 to 130 ms; the alert only fires after five minutes above it), 0 % errors, the last
+      first minute, then about 65 to 130 ms, Grafana's estimate from histogram buckets; the alert only fires after five minutes above it), 0 % errors, the last
       training run succeeded, drift PSI of the live data far under the warning line at 5 (one drift check near
       the end of the window).</figcaption>
   </figure>
   <figure>
     <img src="img/grafana_model.jpg" alt="Grafana dashboard, model row" loading="lazy">
     <figcaption>Model row, same fifteen minutes: predicted forward speed, live error against the robots' LiDAR
-      speed (0.041 to 0.045 m/s, warning at 0.15), and the predicted speed while a robot stands still, per robot
+      speed (about 0.04 m/s, also estimated from buckets, warning at 0.15), and the predicted speed while a robot stands still, per robot
       (mostly under 0.01 m/s, a few short peaks up to 0.045 m/s, warning at 0.15).</figcaption>
   </figure>
   <figure>
@@ -236,7 +243,7 @@
   </figure>
   <figure>
     <img src="img/airflow.jpg" alt="Airflow with the three DAGs: batch scoring, drift check, training" loading="lazy">
-    <figcaption>The three Airflow DAGs: nightly training, batch scoring at 04:00, drift check every hour.</figcaption>
+    <figcaption>The three Airflow DAGs: nightly training, batch scoring at 04:00 UTC, drift check every hour.</figcaption>
   </figure>
 
   <footer>

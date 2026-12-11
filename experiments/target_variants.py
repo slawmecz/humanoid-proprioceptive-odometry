@@ -53,14 +53,17 @@ def tail_aggregations(frames, tail):
 def windows_of(clip, variant):
     frames = features.frames_table(clip["imu"], clip["joints"], clip["velocity"], clip["time_ns"])
     aggs = features.window_aggregations(frames)
+    # the speed at the last frame of the window, for the last-frame target
     aggs += [pl.col(c).last().alias(f"{c}_last") for c in features.VEL_COLS]
     for tail in variant["tails"]:
         aggs += tail_aggregations(frames, tail)
+    # the same window trick as features.window_features
     copies = variant["window"] // variant["stride"]
     stacked = pl.concat(
         [frames.with_columns(window=pl.col("frame") // variant["stride"] - k) for k in range(copies)]
     )
     table = stacked.filter(pl.col("window") >= 0).group_by("window").agg(aggs).sort("window")
+    # full windows only, and no hole over 50 ms (max_gap_ms of the configs)
     return table.filter((pl.col("n_frames") == variant["window"]) & (pl.col("gap_ms") <= 50))
 
 
@@ -88,6 +91,7 @@ def main():
             print(f"{label:65s} per-sample AVE {results[label]['per_sample_ave']:.3f}  (saved)")
             continue
         tables = {name: windows_of(clip, variant) for name, clip in clips.items()}
+        # the columns of the first table, without the bookkeeping columns and the targets
         cols = [
             c
             for c in next(iter(tables.values())).columns
@@ -100,6 +104,7 @@ def main():
             held = [n for n in clips if sessions[n] == session]
             x = np.vstack([tables[n].select(cols).to_numpy() for n in train_names])
             y = np.vstack([tables[n].select(target).to_numpy() for n in train_names])
+            # [1] = the winner of the model selection (lr 0.05)
             models = train.fit_models(x, y, settings["model_settings"][1])
             errors = [
                 per_sample_errors(

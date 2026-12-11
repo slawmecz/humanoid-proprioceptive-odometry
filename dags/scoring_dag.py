@@ -15,6 +15,6 @@ with DAG(
     BashOperator(
         task_id="score",
         bash_command="python -m g1speed.batch_score",
-        env={"APP_ENV": "prod"},
-        append_env=True,
+        env={"APP_ENV": "prod"},  # the prod config: the production model store
+        append_env=True,  # add to the normal environment instead of replacing it (PATH etc stay)
     )

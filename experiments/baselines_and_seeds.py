@@ -22,6 +22,7 @@ def ridge_cross_validation(dev, cols):
     per_session = []
     for _, part, held_out in train.leave_one_session_out(dev):
         x, y = part.select(cols).to_numpy(), part.select(train.TARGETS).to_numpy()
+        # the features are scaled to mean 0 and std 1 first, ridge needs them on one scale
         models = [make_pipeline(StandardScaler(), Ridge(alpha=1.0)).fit(x, y[:, axis]) for axis in range(3)]
         pred = np.column_stack([m.predict(held_out.select(cols).to_numpy()) for m in models])
         per_session.append(train.mae_per_axis(held_out.select(train.TARGETS).to_numpy(), pred))
@@ -32,7 +33,7 @@ def main():
     settings = load_settings()
     dev = train.development_data(train.load_features(settings), settings)
     cols = features.feature_names()
-    setting = settings["model_settings"][1]
+    setting = settings["model_settings"][1]  # the winner of the model selection (lr 0.05)
     results = {"baseline_mean_speed": train.baseline_mae(dev), "ridge": ridge_cross_validation(dev, cols)}
     print("baseline (mean speed)  ", np.round(results["baseline_mean_speed"], 3))
     print("ridge on 140 features  ", np.round(results["ridge"], 3))

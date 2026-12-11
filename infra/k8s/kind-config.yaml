@@ -3,11 +3,11 @@
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:
-  - role: control-plane
+  - role: control-plane   # one node that runs kubernetes itself and our pods
     extraMounts:
       - hostPath: REPO_DIR/work
         containerPath: /work
-    extraPortMappings:
+    extraPortMappings:          # node port (containerPort) -> laptop port (hostPort)
       - containerPort: 30080   # api, production
         hostPort: 8080
       - containerPort: 30081   # api, acceptance

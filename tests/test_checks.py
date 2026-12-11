@@ -23,14 +23,14 @@ def test_moving_robot_is_not_static():
 
 
 def test_psi_is_zero_when_live_data_matches_training():
-    edges = np.linspace(0, 1, 11).tolist()
+    edges = np.linspace(0, 1, 11).tolist()  # 11 edges = 10 bins of 0.1
     live = np.linspace(0.0005, 0.9995, 1000)  # 100 values in each of the 10 bins
     assert checks.psi(edges, live) < 0.01
 
 
 def test_psi_is_large_when_live_data_moved():
     edges = np.linspace(0, 1, 11).tolist()
-    assert checks.psi(edges, np.full(100, 5.0)) > 1.0
+    assert checks.psi(edges, np.full(100, 5.0)) > 1.0  # 100 times 5.0: all in the last bin
 
 
 def test_psi_of_no_data_is_zero():

@@ -1,3 +1,4 @@
+# the settings of the api pods in prod: api.yaml turns every key into an env variable (envFrom)
 apiVersion: v1
 kind: ConfigMap
 metadata:

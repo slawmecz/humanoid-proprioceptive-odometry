@@ -47,6 +47,7 @@ def main():
     }
     results = {"joint_speed_while_walking": order_check}
     for name, cols in variants.items():
+        # [1] = the winner of the model selection (lr 0.05)
         mae, _ = train.cross_validate(dev, cols, settings["model_settings"][1])
         results[name] = {"features": len(cols), "mae": mae}
         print(f"{name:22s} {len(cols):3d} features -> cross-validation mae {np.round(mae, 3)}")

@@ -3,10 +3,13 @@ FROM apache/airflow:3.1.0-python3.12
 
 COPY requirements.txt /tmp/requirements.txt
 # the airflow image ships a pandas built for its own numpy; our numpy pin needs a matching pandas
+# --no-cache-dir: pip keeps no copy of the downloads, the image stays smaller
 RUN pip install --no-cache-dir -r /tmp/requirements.txt "pandas==2.3.3"
 
+# --chown: owner airflow and group root, like the rest of the airflow image
 COPY --chown=airflow:root src /opt/airflow/project/src
 COPY --chown=airflow:root scripts /opt/airflow/project/scripts
 COPY --chown=airflow:root configs /opt/airflow/project/configs
 
+# so "python -m g1speed.<task>" in the dag tasks finds our package
 ENV PYTHONPATH=/opt/airflow/project/src

@@ -3,14 +3,16 @@ groups:
   - name: speed-api
     rules:
       - alert: ApiDown
+        # up = 1 when the last scrape of a pod worked, 0 when not; absent() = true when there is no pod at all
         expr: sum(up{job="speed-api", namespace="prod"}) == 0 or absent(up{job="speed-api", namespace="prod"})
-        for: 1m
+        for: 1m   # the condition must hold for 1 minute before the alert fires
         labels:
           severity: critical
         annotations:
           summary: no production api pod answers prometheus
 
       - alert: HighErrorRate
+        # rate(...[5m]) = increase per second over the last 5 minutes; =~"5.." = regex, every 5xx status
         expr: >
           sum(rate(http_responses_total{namespace="prod", status=~"5.."}[5m]))
           / sum(rate(http_responses_total{namespace="prod"}[5m])) > 0.05
@@ -21,6 +23,7 @@ groups:
           summary: more than 5% of the production responses are server errors
 
       - alert: SlowResponses
+        # p95 from the histogram buckets; le = the upper limit label of a bucket, by (le) adds up the pods
         expr: histogram_quantile(0.95, sum(rate(speed_request_seconds_bucket{namespace="prod"}[5m])) by (le)) > 0.2
         for: 5m
         labels:
@@ -29,6 +32,7 @@ groups:
           summary: 95% of the answers should take under 200 ms, they do not
 
       - alert: BackupModelUsedALot
+        # the share of requests without joints over the last 10 minutes
         expr: >
           sum(rate(speed_requests_missing_joints_total{namespace="prod"}[10m]))
           / sum(rate(speed_requests_total{namespace="prod"}[10m])) > 0.2
@@ -39,6 +43,7 @@ groups:
           summary: over 20% of the requests come without joint data, check the robots' joint sensors
 
       - alert: HighLiveError
+        # 0.5 = the median live error
         expr: histogram_quantile(0.5, sum(rate(speed_live_error_mps_bucket{namespace="prod"}[10m])) by (le)) > 0.15
         for: 10m
         labels:
@@ -47,7 +52,7 @@ groups:
           summary: the estimate disagrees with the robots' own lidar speed by more than 0.15 m/s
 
       - alert: SpeedWhileStandingStill
-        expr: max(speed_at_rest_mps{namespace="prod"}) > 0.15
+        expr: max(speed_at_rest_mps{namespace="prod"}) > 0.15   # max = the worst robot
         for: 5m
         labels:
           severity: warning
@@ -68,6 +73,7 @@ groups:
           summary: the live sensor data looks nothing like the training data (mean psi over 5)
 
       - alert: PredictionDrift
+        # "or" puts the three series together, max takes the biggest psi of the three axes
         expr: max(g1speed_drift_prediction_psi_vel_x{env="prod"} or g1speed_drift_prediction_psi_vel_y{env="prod"} or g1speed_drift_prediction_psi_vel_z{env="prod"}) > 5
         for: 1h
         labels:
@@ -76,6 +82,7 @@ groups:
           summary: the predicted speeds are distributed differently than during training
 
       - alert: TrainingRunFailed
+        # no "for:" here, one failed run is enough
         expr: g1speed_dag_failed == 1
         labels:
           severity: warning

@@ -11,9 +11,11 @@ stride_frames: 100
 max_gap_ms: 50                 # a window with a bigger hole between two samples is dropped
 
 # model selection = leave-one-session-out cross-validation over the development recordings
+# the test recordings: all of robot 11083 (a robot the model never saw) and the paper's test clip
 test_prefixes: ["11083_", "10871_humanoid_20260520_223451"]   # never used for training
 
 # settings tried for the gradient boosting model, the best one in cross-validation wins
+# learning_rate = how much each new tree corrects, max_depth null = no limit on the tree depth
 model_settings:
   - {learning_rate: 0.1, max_depth: null}
   - {learning_rate: 0.05, max_depth: null}

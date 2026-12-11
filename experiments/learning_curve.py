@@ -30,12 +30,13 @@ def main():
     settings = load_settings()
     dev = train.development_data(train.load_features(settings), settings)
     cols = features.feature_names()
-    setting = settings["model_settings"][1]
+    setting = settings["model_settings"][1]  # the winner of the model selection (lr 0.05)
     curve = []
     for fraction in FRACTIONS:
         per_session, minutes = [], []
         for _, part, held_out in train.leave_one_session_out(dev):
             small = first_part_of_every_clip(part, fraction)
+            # the windows overlap, every window adds one stride of new frames
             minutes.append(small.height * settings["stride_frames"] / FRAMES_PER_MINUTE)
             models = train.fit_models(
                 small.select(cols).to_numpy(), small.select(train.TARGETS).to_numpy(), setting

@@ -18,6 +18,7 @@ def bad_file(settings):
 
 
 def ingest(settings):
+    # parents=True also makes the missing folders above it, exist_ok=True: no error when it is there
     Path(settings["work_dir"]).mkdir(parents=True, exist_ok=True)
     good = []
     for clip_dir in data.new_clips(settings["data_dir"], processed_file(settings)):
@@ -35,10 +36,11 @@ def ingest(settings):
 def good_clips(settings):
     # every checked clip that was not bad, used by the next tasks
     bad = data.read_processed(bad_file(settings))
+    # set minus set: all checked names without the bad ones
     names = data.read_processed(processed_file(settings)) - bad
     return sorted(Path(settings["data_dir"]) / name for name in names)
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    logging.basicConfig(level=logging.INFO)  # print the info messages too, the default is warnings only
     ingest(load_settings())

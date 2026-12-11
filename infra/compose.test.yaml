@@ -7,7 +7,8 @@ services:
     environment:
       - APP_ENV=test
     volumes:
-      - work:/work
+      - work:/work   # the named volume at the bottom, all services share it
+    # > joins the lines into one command; && = the next step only runs when the one before worked
     command: >
       sh -c "python scripts/mock_data.py /work/landing
       && python -m g1speed.ingest
@@ -25,7 +26,8 @@ services:
       - "8010:8000"
     depends_on:
       pipeline:
-        condition: service_completed_successfully
+        condition: service_completed_successfully   # the pipeline container ended with exit code 0
+    # the slim python image has no wget or curl, so python asks /health; an error = unhealthy
     healthcheck:
       test: python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
       interval: 3s
@@ -49,7 +51,7 @@ services:
     image: g1speed:latest
     environment:
       - APP_ENV=test
-      - API_URL=http://api:8000
+      - API_URL=http://api:8000   # inside compose the service name works as host name
       - PROMETHEUS_URL=http://prometheus:9090
     volumes:
       - work:/work
@@ -58,5 +60,6 @@ services:
         condition: service_healthy
     command: python -m pytest -q tests/integration
 
+# a docker volume, not a laptop folder: make compose-test deletes it at the end (down -v)
 volumes:
   work:

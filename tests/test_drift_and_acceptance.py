@@ -21,6 +21,7 @@ def trained(tmp_path):
 
 def fake_records(n, model="full", shift=0.0):
     rng = np.random.default_rng(1)
+    # the same 140 names as features.feature_names(): 24 imu ones, then 4 per joint
     names = [
         f"{c}_{s}"
         for c in ["acc_x", "acc_y", "acc_z", "gyro_x", "gyro_y", "gyro_z"]
@@ -35,6 +36,7 @@ def fake_records(n, model="full", shift=0.0):
         {
             "model": model,
             "speed": rng.normal(size=3).tolist(),
+            # shift moves every feature away from the training data
             "features": {name: float(rng.normal() + shift) for name in names},
         }
         for _ in range(n)
@@ -68,7 +70,7 @@ def test_drift_check_reads_recent_logs_and_pushes(tmp_path, monkeypatch):
     old = log_dir / "pod1_2026120101.jsonl"
     old.write_text(json.dumps(fake_records(1)[0]))
     two_days_ago = time.time() - 2 * 24 * 3600
-    os.utime(old, (two_days_ago, two_days_ago))
+    os.utime(old, (two_days_ago, two_days_ago))  # access + modified time, so it looks 2 days old
     pushed = []
     monkeypatch.setattr(drift, "push_to_gateway", lambda url, job, registry: pushed.append((url, job)))
     scores = drift.drift_check(settings)
@@ -81,7 +83,7 @@ def test_drift_check_without_requests_pushes_only_the_zero_count(tmp_path, monke
     pushed = []
     monkeypatch.setattr(drift, "push_to_gateway", lambda url, job, registry: pushed.append(registry))
     assert drift.drift_check(settings) is None
-    names = [m.name for m in pushed[0].collect()]
+    names = [m.name for m in pushed[0].collect()]  # the metrics inside the pushed registry
     assert names == ["g1speed_drift_live_requests"]
 
 

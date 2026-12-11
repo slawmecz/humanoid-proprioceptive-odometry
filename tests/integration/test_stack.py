@@ -37,9 +37,10 @@ def test_predict_works_with_and_without_joints():
 def test_prometheus_scrapes_the_api_counters():
     httpx.post(API + "/predict", json=body())
     for _ in range(10):  # the scrape runs every 2 seconds, give it a moment
+        # prometheus' http api: run a query, here just the metric name
         result = httpx.get(PROMETHEUS + "/api/v1/query", params={"query": "speed_requests_total"}).json()
         if result["data"]["result"]:
             break
         time.sleep(1)
     assert result["data"]["result"], "prometheus never saw the api metrics"
-    assert float(result["data"]["result"][0]["value"][1]) >= 1
+    assert float(result["data"]["result"][0]["value"][1]) >= 1  # value = [time, number as text]

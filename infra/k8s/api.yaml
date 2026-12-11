@@ -1,36 +1,39 @@
 # the api deployment, the same file for acc and prod (the namespace and the configmap differ)
+# a deployment keeps the pods running: it replaces dead ones and swaps them one by one on an update
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: speed-api
 spec:
   replicas: 2                 # one pod can die or be updated while the other keeps answering
-  selector:
+  selector:                   # the pods with the label app: speed-api belong to this deployment
     matchLabels:
       app: speed-api
   strategy:
     type: RollingUpdate
     rollingUpdate:
       maxUnavailable: 0       # never take a pod away before the new one is ready
-      maxSurge: 1
-  template:
+      maxSurge: 1             # at most one extra pod during an update
+  template:                   # how every pod looks
     metadata:
       labels:
         app: speed-api
       annotations:
         prometheus.io/scrape: "true"   # prometheus finds every pod through these annotations
-        prometheus.io/port: "8000"
+        prometheus.io/port: "8000"     # where the pod's /metrics is
     spec:
-      terminationGracePeriodSeconds: 20
+      terminationGracePeriodSeconds: 20   # time to stop by itself before the pod is killed
       containers:
         - name: api
           image: g1speed:latest
           imagePullPolicy: IfNotPresent   # the image is loaded into kind by hand, there is no registry
-          envFrom:
+          envFrom:                        # every key of the configmap becomes an env variable (APP_ENV)
             - configMapRef:
                 name: speed-config
           env:
-            - name: POLARS_MAX_THREADS   # the pod gets 1 cpu, polars would otherwise start a thread per core
+            # the pod may use 1 cpu, but polars would start one thread per core of the laptop (22 here).
+            # 2 is just a small number, not tuned
+            - name: POLARS_MAX_THREADS
               value: "2"
           ports:
             - containerPort: 8000
@@ -41,16 +44,17 @@ spec:
           volumeMounts:
             - name: work
               mountPath: /work
-          readinessProbe:
+          readinessProbe:                 # only a ready pod gets requests from the service
             httpGet:
               path: /health
               port: 8000
             periodSeconds: 3
-          livenessProbe:
+          livenessProbe:                  # fails 3 times in a row = kubernetes restarts the container
             httpGet:
               path: /health
               port: 8000
             periodSeconds: 10
+          # requests = what is reserved for the pod, limits = the most it may use (250m = a quarter cpu)
           resources:
             requests:
               cpu: 250m

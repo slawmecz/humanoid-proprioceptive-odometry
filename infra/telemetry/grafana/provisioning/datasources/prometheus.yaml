@@ -1,7 +1,8 @@
+# grafana reads this at start, so the datasource is never clicked together by hand
 apiVersion: 1
 datasources:
   - name: Prometheus
     type: prometheus
-    uid: prometheus
+    uid: prometheus   # a fixed id, the dashboard json points to this uid
     url: http://host.docker.internal:9090   # prometheus runs in kind, reachable through the node port
     isDefault: true

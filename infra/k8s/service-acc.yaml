@@ -1,11 +1,12 @@
+# one fixed address for the api pods in acc, the requests are spread over the pods
 apiVersion: v1
 kind: Service
 metadata:
   name: speed-api
 spec:
-  type: NodePort
+  type: NodePort         # also open on a port of the node, kind passes it on to the laptop
   selector:
-    app: speed-api
+    app: speed-api       # the pods with this label get the requests
   ports:
-    - port: 8000
+    - port: 8000         # http://speed-api:8000 inside the cluster, no targetPort = the pod port is 8000 too
       nodePort: 30081    # reachable on the laptop as localhost:8081

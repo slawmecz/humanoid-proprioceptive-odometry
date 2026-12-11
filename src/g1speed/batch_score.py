@@ -19,10 +19,11 @@ def scores_dir(settings):
 def score_clip(model, clip_dir, settings):
     table = featurize.featurize_clip(clip_dir, settings)
     x = table.select(model["features"]["full"]).to_numpy()
-    # a clip shorter than one window has nothing to score
+    # a clip shorter than one window has nothing to score: then an empty array, 0 rows x 3 columns
     preds = train.predict(model["full"], x) if len(x) > 0 else np.zeros((0, len(train.TARGETS)))
     pred_cols = [pl.Series(f"pred_{t}", preds[:, i]) for i, t in enumerate(train.TARGETS)]
     keep = ["clip", "end_frame"] + train.TARGETS
+    # the model version in every row, so we know later which model made these numbers
     return table.select(keep).with_columns(pred_cols).with_columns(model_version=pl.lit(model["version"]))
 
 
