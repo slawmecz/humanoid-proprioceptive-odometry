@@ -41,3 +41,14 @@ def test_every_task_runs_as_a_script_in_pipeline_order(tmp_path, monkeypatch):
     assert (tmp_path / "work" / "scores" / "robot3_walk_day2_1.parquet").exists()
     run_as_script("g1speed.drift")
     assert pushed == ["g1speed_drift"]  # no requests yet, so only the zero count was pushed
+
+
+def test_training_before_the_first_recording_is_skipped(tmp_path, monkeypatch):
+    # fresh install: airflow starts the training right away, data/landing is still empty
+    fake_settings = make_settings(tmp_path)
+    monkeypatch.setattr(settings, "load_settings", lambda env=None: fake_settings)
+    run_as_script("g1speed.ingest")
+    run_as_script("g1speed.featurize")
+    with pytest.raises(SystemExit) as stop:
+        run_as_script("g1speed.train")
+    assert stop.value.code == 99

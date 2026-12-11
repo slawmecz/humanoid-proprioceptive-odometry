@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import shutil
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -173,4 +174,10 @@ def train_main(settings):
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    train_main(load_settings())
+    settings = load_settings()
+    if not list(featurize.features_dir(settings).glob("*.parquet")):
+        # fresh install: airflow starts the missed 02:00 run right away, before any recording arrived.
+        # no data yet is not a failure, 99 = airflow's skip code (same as in publish.py)
+        log.info("no recordings yet, nothing to train")
+        sys.exit(99)
+    train_main(settings)

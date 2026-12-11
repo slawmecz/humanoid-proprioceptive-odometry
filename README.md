@@ -61,7 +61,8 @@ make arrive         # 12 recordings "arrive" in data/landing like robot uploads 
 ```
 
 Then open Airflow (localhost:4242, no login), press the play button of `g1speed_training` and wait
-until its five tasks are green, two to five minutes. The new model is then in `work/models/acc`.
+until its five tasks are green, two to five minutes (the run Airflow started by itself at
+`make stack-up` found no recordings yet, its last three tasks show as skipped). The new model is then in `work/models/acc`.
 
 ```
 make deploy-acc               # api pods in acc = acceptance, the last check before production (localhost:8081)
@@ -113,7 +114,9 @@ The training pipeline is the Airflow DAG (the pipeline as tasks with arrows betw
 3. `train.py` trains gradient boosting (many small decision trees, each new tree fixes the errors of
    the ones before), one model per direction. It tries 4 settings, picks the best with
    leave-one-session-out cross-validation (train on 6 sessions, test on the 7th, for every session in
-   turn) and also trains a backup model on the IMU only.
+   turn) and also trains a backup model on the IMU only. Before the first recording arrived (a fresh
+   install: Airflow starts the missed 02:00 run right away) there is nothing to train: it exits with
+   code 99, Airflow's code for skipped, so this task and the two after it show as skipped, not failed.
 4. `publish.py` publishes the model to acceptance only if its cross-validation error (mean of the three
    directions) is lower than the baseline's (always the average speed) and lower than the error saved
    with the current acceptance model. Then `acceptance.py` runs the new model on 100 real windows: every
