@@ -52,7 +52,7 @@ make download       # dataset from hugging face into data/raw
 make stack-up       # airflow (localhost:4242), pushgateway (9091), alertmanager (9093), grafana (3000)
 make cluster-up     # kind cluster with prometheus (localhost:9090) and the namespaces acc and prod
 make load-image     # the api image into the cluster
-make arrive         # 12 recordings "arrive" in data/landing
+make arrive         # 12 recordings "arrive" in data/landing (run it again for more)
 ```
 
 Then open Airflow (localhost:4242, no login), press the play button of `g1speed_training` and wait

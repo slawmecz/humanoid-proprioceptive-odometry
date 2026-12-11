@@ -120,8 +120,9 @@
 
   <h2>Findings</h2>
   <p><strong>Generalisation to a new robot.</strong> On the held-out robot the error is 2.3 times higher than on a
-    familiar one, but still almost four times lower than the baseline. The joint features matter more there: without
-    them the error nearly doubles. Robot 11083 only walks, so robot and motion type are confounded in this number.</p>
+    familiar one, but still almost four times lower than the baseline. The joint features help on both: without them
+    the error is 61 % higher on the new robot and more than twice as high on the familiar one. Robot 11083 only
+    walks, so robot and motion type are confounded in this number.</p>
   <p><strong>The legs carry the speed information.</strong> In cross-validation, pelvis IMU alone 0.197 m/s,
     plus the legs 0.135, plus legs and waist 0.132, all joints 0.143. Adding only the arms is worse than the IMU
     alone (0.203). Permutation importance agrees: the mean velocity of one hip joint is the single most important
