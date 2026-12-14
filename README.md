@@ -92,6 +92,22 @@ it is high and the drift alert can go off, that is expected.
 Stop with `make cluster-down` and `make stack-down`. To start from zero also delete `work` and
 `data/landing` (with sudo, the API pods write their request logs as root).
 
+## What is where
+
+- `src/g1speed/` - the code: pipeline steps, the API, batch scoring and the drift check
+- `dags/` - the three Airflow DAGs: training, batch scoring, drift check
+- `tests/` - unit tests, and `tests/integration/` for the Docker Compose test
+- `configs/` - one settings file per environment: dev, test, acc, prod
+- `infra/docker/` - the two Dockerfiles (API and Airflow)
+- `infra/compose.yaml` - Airflow and the monitoring tools in Docker Compose
+- `infra/compose.test.yaml` - the setup of the integration test
+- `infra/k8s/` - Kubernetes files: the API, services, Prometheus, the kind cluster
+- `infra/telemetry/` - Prometheus settings, alert rules, Alertmanager, the Grafana dashboard
+- `scripts/` - helpers: arriving recordings, robot replay, load test, chaos monkey
+- `experiments/` - the extra experiments and their results
+- `docs/` - the project web page
+- `Makefile` - all the commands
+
 ## The data
 
 Humanoid (Unitree G1) Inertial Odometry Dataset (`Open-IO/humanoid-g1-odometry` on Hugging Face,
