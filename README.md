@@ -36,8 +36,9 @@ everything in WSL (Linux inside Windows, turn on the WSL integration in Docker D
 in the Linux home folder. The ports 3000, 4242, 8080, 8081, 9090, 9091 and 9093 must be free (8010 and
 9095 for the integration test).
 
+Start in the project folder, all commands below are run there:
+
 ```
-git clone https://github.com/slawmecz/humanoid-proprioceptive-odometry.git
 cd humanoid-proprioceptive-odometry
 ```
 
